@@ -115,10 +115,10 @@
   function goSlide(i, smooth = true) {
     const d = E.doc; i = clamp(i, 0, d.n - 1); E.cur = i; renderSlides();
     if (E.view !== 'slide') { const a = area(); V.x = a.x + a.w / 2 - (i + .5) * d.w * V.z; draw(); return }
-    const a = area(), tx = a.x + (a.w - d.w * V.z) / 2 - i * d.w * V.z;
-    if (!smooth) { V.x = tx; draw(); return }
-    cancelAnimationFrame(anim); const x0 = V.x, t0 = performance.now();
-    const step = t => { const k = Math.min(1, (t - t0) / 260), e = 1 - Math.pow(1 - k, 3); V.x = x0 + (tx - x0) * e; draw(); if (k < 1) anim = requestAnimationFrame(step) };
+    const a = area(), tz = Math.min(a.w / d.w, a.h / d.h) * .94, tx = a.x + (a.w - d.w * tz) / 2 - i * d.w * tz, ty = a.y + (a.h - d.h * tz) / 2 + 8;
+    if (!smooth) { V.x = tx; V.y = ty; V.z = tz; draw(); updZoom(); return }
+    cancelAnimationFrame(anim); const x0 = V.x, y0 = V.y, z0 = V.z, t0 = performance.now();
+    const step = t => { const k = Math.min(1, (t - t0) / 320), e = 1 - Math.pow(1 - k, 3); V.x = x0 + (tx - x0) * e; V.y = y0 + (ty - y0) * e; V.z = z0 + (tz - z0) * e; draw(); if (k < 1) anim = requestAnimationFrame(step) };
     anim = requestAnimationFrame(step);
   }
   A.goSlide = goSlide;
@@ -150,9 +150,17 @@
     if (E.crop) { const o = selObj(); if (o && o.t === 'img' && o.mid) { const im = A.prevImg(o.mid); if (im) { c.save(); c.translate(o.x + o.w / 2, o.y + o.h / 2); c.rotate((o.r || 0) * Math.PI / 180); if (o.fx) c.scale(-1, 1); const g = A.imgDraw(o, im); c.globalAlpha = .35; c.drawImage(im, g.dx, g.dy, g.iw, g.ih); c.restore() } } }
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     const sw = d.w * V.z, sh = d.h * V.z;
-    if (!slide) for (let i = 1; i < d.n; i++) { const x = Math.round(V.x + i * sw) + .5; c.setLineDash([4, 6]); c.lineWidth = 1; c.strokeStyle = 'rgba(243,238,230,.35)'; c.beginPath(); c.moveTo(x, V.y); c.lineTo(x, V.y + sh); c.stroke() }
+    if (!slide && A.isClassic(d)) { c.fillStyle = '#0F0E0C'; for (let i = 1; i < d.n; i++) c.fillRect(Math.round(V.x + i * sw) - 3, V.y - 1, 6, sh + 2) }
+    else if (!slide) for (let i = 1; i < d.n; i++) { const x = Math.round(V.x + i * sw) + .5; c.setLineDash([4, 6]); c.lineWidth = 1; c.strokeStyle = 'rgba(243,238,230,.35)'; c.beginPath(); c.moveTo(x, V.y); c.lineTo(x, V.y + sh); c.stroke() }
     c.setLineDash([]); c.font = '500 11px "Geist Mono", ui-monospace, monospace'; c.textAlign = 'center'; c.textBaseline = 'bottom';
     for (let i = 0; i < d.n; i++) { c.fillStyle = i === E.cur ? '#A68BFF' : 'rgba(243,238,230,.4)'; c.fillText(String(i + 1).padStart(2, '0'), V.x + (i + .5) * sw, V.y - 10) }
+    for (let i = 0; i < d.n; i++) {
+      if (!slideEmpty(i) || (slide && i !== E.cur)) continue;
+      const cxs = V.x + (i + .5) * sw, cys = V.y + sh / 2, r = Math.min(28, sw * .12);
+      c.fillStyle = 'rgba(166,139,255,.9)'; c.beginPath(); c.arc(cxs, cys - 10, r, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#0F0E0C'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(cxs - r * .38, cys - 10); c.lineTo(cxs + r * .38, cys - 10); c.moveTo(cxs, cys - 10 - r * .38); c.lineTo(cxs, cys - 10 + r * .38); c.stroke();
+      if (sw > 140) { c.fillStyle = lum(d.bg.c1) > 150 ? 'rgba(15,14,12,.55)' : 'rgba(243,238,230,.7)'; c.font = '500 13px Geist, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillText('Ajouter une photo', cxs, cys - 10 + r + 10) }
+    }
     c.strokeStyle = '#A68BFF'; c.lineWidth = 1;
     for (const g of E.guides) { c.beginPath(); if (g.x != null) { const x = V.x + g.x * V.z; c.moveTo(x, V.y - 14); c.lineTo(x, V.y + sh + 14) } else { const y = V.y + g.y * V.z; c.moveTo(V.x - 14, y); c.lineTo(V.x + TW * V.z + 14, y) } c.stroke() }
     const o = selObj();
@@ -164,7 +172,7 @@
         const big = A.isMobile() ? 1.3 : 1;
         for (const h of hs) { c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 6; c.shadowOffsetY = 1; c.fillStyle = h.t === 'rot' ? '#A68BFF' : '#F3EEE6'; c.strokeStyle = '#A68BFF'; c.lineWidth = 2; c.beginPath(); if (h.t === 'rot') c.arc(h.x, h.y, 8 * big, 0, Math.PI * 2); else if (h.t === 'w') A.rr(c, h.x - 5 * big, h.y - 12 * big, 10 * big, 24 * big, 5 * big); else c.arc(h.x, h.y, 7 * big, 0, Math.PI * 2); c.fill(); c.shadowColor = 'transparent'; c.stroke(); c.restore() }
         const spans = Math.floor((aabb(o).r - 1) / d.w) - Math.floor((aabb(o).l + 1) / d.w);
-        if (spans >= 1) { const b = cs.reduce((m, p) => ({ x: Math.min(m.x, p.x), y: Math.max(m.y, p.y) }), { x: 1e9, y: -1e9 }); const t = `Traverse ${spans + 1} slides`; c.font = '600 11px Geist, sans-serif'; const tw = c.measureText(t).width + 18; c.fillStyle = '#A68BFF'; A.rr(c, b.x, b.y + 12, tw, 24, 12); c.fill(); c.fillStyle = '#0F0E0C'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, b.x + 9, b.y + 24) }
+        if (spans >= 1 && !A.isClassic(d)) { const b = cs.reduce((m, p) => ({ x: Math.min(m.x, p.x), y: Math.max(m.y, p.y) }), { x: 1e9, y: -1e9 }); const t = `Traverse ${spans + 1} slides`; c.font = '600 11px Geist, sans-serif'; const tw = c.measureText(t).width + 18; c.fillStyle = '#A68BFF'; A.rr(c, b.x, b.y + 12, tw, 24, 12); c.fill(); c.fillStyle = '#0F0E0C'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, b.x + 9, b.y + 24) }
       } else if (o.lk) { c.fillStyle = '#A68BFF'; c.font = '600 11px Geist, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillText('Verrouillé', cs[0].x, cs[0].y - 6) }
     }
     $('#snPrev').disabled = E.cur <= 0; $('#snNext').disabled = E.cur >= d.n - 1;
@@ -174,11 +182,14 @@
   A.selObj = selObj;
   function hits(p) { const out = [], objs = E.doc.objs; for (let i = objs.length - 1; i >= 0; i--) { const o = objs[i]; if (o.hid) continue; const a = -(o.r || 0) * Math.PI / 180, dx = p.x - (o.x + o.w / 2), dy = p.y - (o.y + o.h / 2), lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a); if (Math.abs(lx) <= o.w / 2 && Math.abs(ly) <= o.h / 2) out.push(o) } return out }
   const slideOf = o => { const d = E.doc; return clamp(Math.floor((o.x + o.w / 2) / d.w), 0, d.n - 1) };
+  const slideEmpty = i => { const d = E.doc, L = i * d.w + d.w * .03, R = (i + 1) * d.w - d.w * .03; return !d.objs.some(o => { if (o.hid) return false; const b = aabb(o); return b.r > L && b.l < R && b.b > 0 && b.t < d.h }) };
+  const slideAt = p => { const d = E.doc; if (p.y < 0 || p.y > d.h || p.x < 0 || p.x > d.w * d.n) return null; return clamp(Math.floor(p.x / d.w), 0, d.n - 1) };
   const visSlide = () => { if (E.view === 'slide') return E.cur; const d = E.doc; return clamp(Math.floor(((cv.clientWidth / 2 - V.x) / V.z) / d.w), 0, d.n - 1) };
   function select(id, opts = {}) {
     if (E.sel !== id) { E.crop = false; E.msheet = false } E.sel = id; const o = selObj();
     if (o && E.view !== 'slide') E.cur = slideOf(o);
     if (id) E.panel = 'props'; else if (!opts.keepPanel) E.panel = null;
+    if (id && A.buzz) A.buzz(10);
     refreshAll();
   }
   A.select = select;
@@ -224,13 +235,14 @@
     let t = hs[0] || null;
     if (e.altKey && hs.length > 1 && o) { const k = hs.indexOf(o); t = hs[(k + 1) % hs.length] }
     else if (o && hs.includes(o) && e.pointerType !== 'mouse') t = o; // au doigt, on garde la sélection courante
-    if (t && e.pointerType !== 'mouse' && t.id !== E.sel) { G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: false, tap: t }; return }
+    if (t && e.pointerType !== 'mouse' && t.id !== E.sel) { G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tap: t }; return }
+    if (t && E.view === 'slide' && slideAt(p) !== E.cur && slideAt(p) != null) { G = { m: 'swipe', lp, pd: p, vx: V.x, vy: V.y, moved: false }; return }
     if (t) {
       const now = Date.now(), dbl = t.id === E.sel && now - lastTap < 320; lastTap = now;
       if (t.id !== E.sel) select(t.id);
       G = { m: 'move', o: t, o0: clone(t), p0: p, lp, moved: false, dbl, wasSel: t.id === E.sel }; return;
     }
-    G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: false };
+    G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false };
   });
   cv.addEventListener('pointermove', e => {
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp);
@@ -264,10 +276,17 @@
   function endPtr(e) {
     if (!PT.has(e.pointerId)) return; PT.delete(e.pointerId); if (!G) return;
     if (G.m === 'pinch' || G.m === 'pinchcrop') { if (G.m === 'pinchcrop') { commit(); renderInsp() } if (PT.size === 0) G = null; else { const [lp] = [...PT.values()]; G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: true } } return }
-    const tapped = () => { if (E.crop) endCrop(); else if (G.tap) { select(G.tap.id); if (G.tap.t === 'img' && !G.tap.mid) pickInto(G.tap) } else select(null) };
+    const tapped = () => {
+      const sl = G.pd ? slideAt(G.pd) : null;
+      if (E.crop) endCrop();
+      else if (E.view === 'slide' && sl != null && sl !== E.cur) goSlide(sl);
+      else if (G.tap) { select(G.tap.id); if (G.tap.t === 'img' && !G.tap.mid) pickInto(G.tap) }
+      else if (sl != null && slideEmpty(sl)) { select(null); E.cur = sl; pickForSlide(sl) }
+      else select(null);
+    };
     if (G.m === 'swipe') {
       const dx = V.x - G.vx;
-      if (!G.moved) { tapped(); if (G.tap) goSlide(E.cur, false) }
+      if (!G.moved) { const before = E.cur; tapped(); if (E.cur === before) goSlide(E.cur) }
       else if (dx < -50) goSlide(E.cur + 1); else if (dx > 50) goSlide(E.cur - 1); else goSlide(E.cur);
     } else if (G.m === 'pan') { if (!G.moved) tapped() }
     else if (G.m === 'crop') { if (G.moved) commit(); else if (!hits(toDoc(local(e).x, local(e).y)).includes(G.o)) endCrop() }
@@ -340,13 +359,30 @@
     });
     commit(); renderThumbs(); if (last) select(last.id);
   }
+  /* une photo par slide : remplit d'abord les cadres vides, sinon couvre toute la slide */
+  function placeInSlides(ids, s0, skipFull) {
+    const d = E.doc; let s = s0, first = null, last = null;
+    for (const id of ids) {
+      if (skipFull) while (s < d.n && d.objs.some(o => o.t === 'img' && o.mid && slideOf(o) === s)) s++;
+      if (s >= d.n) { if (d.n >= 20) break; d.n = s + 1 }
+      const fr = d.objs.find(o => o.t === 'img' && !o.mid && slideOf(o) === s && !(o.w > d.w * 1.2));
+      if (fr) { fr.mid = id; fr.ox = 0; fr.oy = 0; fr.z = 1; last = fr }
+      else { last = { id: uid(), t: 'img', x: s * d.w, y: 0, w: d.w, h: d.h, r: 0, op: 1, rad: 0, mid: id, z: 1, ox: 0, oy: 0 }; d.objs.splice(firstTextIdx(), 0, last) }
+      if (first == null) first = s; s++;
+    }
+    E.sel = null; commit(); renderSlides(); renderThumbs(); refreshAll(); if (first != null) goSlide(first);
+  }
+  const firstTextIdx = () => { const i = E.doc.objs.findIndex(o => o.t === 'text'); return i < 0 ? E.doc.objs.length : i };
+  function pickForSlide(s) { A.openLibrary(ids => { if (ids.length) placeInSlides(ids, s, false) }) }
   function addPhotos(ids) {
+    if (!ids.length) return;
+    if (A.isClassic(E.doc)) return placeInSlides(ids, visSlide(), true);
     if (ids.length < 2) return placePhotos(ids);
     let style = 'pano', seed = 0, first = true;
     const draw_ = () => {
       const res = A.autoLayout({ ...E.doc }, ids, style, seed), empty = !E.doc.objs.some(o => o.t === 'img' && o.mid) && E.doc.objs.length < 4;
       const prev = { ...clone(E.doc), objs: res.objs, n: res.n };
-      const el = A.modal(`<h2>Mise en page automatique</h2><p class="muted" style="margin:0">L’Atelier compose tes ${ids.length} photos sur la toile. Tu pourras tout ajuster ensuite.</p>
+      const el = A.modal(`<h2>Mise en page</h2>
         <div class="seg">${A.LAYOUTS.map(([k, l]) => `<button data-st="${k}" class="${k === style ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div style="background:var(--soft);border-radius:20px;padding:14px;overflow-x:auto"><canvas id="alPrev" style="display:block;height:140px;border-radius:8px"></canvas></div>
         <div class="row"><button class="btn" id="alPlain">Ajouter sans composer</button><button class="btn" id="alMix">Mélanger</button><button class="btn primary" id="alOk">${empty ? 'Composer' : 'Ajouter à la suite'}</button></div>`, true, !first); first = false;
@@ -408,12 +444,12 @@
     requestAnimationFrame(() => { A.segs(el); if (wasOpen && show) el.scrollTop = sc });
     if (panel === 'layers') { renderLayers(el); return }
     if (panel === 'doc') {
-      el.innerHTML = `<h3>Carrousel <span class="acts">${closeBtn}</span></h3>
-        <div class="sec"><span class="lab">Format</span><b style="font-weight:500">${d.w} × ${d.h} · ${esc(d.fmt)} · ${d.n} slides</b></div>
-        <div class="sec"><span class="lab">Fond, continu sur toutes les slides</span><div class="seg small"><button data-bgt="solid" class="${d.bg.type !== 'lin' ? 'on' : ''}">Uni</button><button data-bgt="lin" class="${d.bg.type === 'lin' ? 'on' : ''}">Dégradé</button></div></div>
+      el.innerHTML = `<h3>Fond <span class="acts">${closeBtn}</span></h3>
+        <div class="sec"><span class="lab">Type</span><div class="seg small"><button data-mode="classic" class="${A.isClassic(d) ? 'on' : ''}">Classique</button><button data-mode="pano" class="${A.isClassic(d) ? '' : 'on'}">Panoramique</button></div></div>
+        <div class="sec"><span class="lab">Fond</span><div class="seg small"><button data-bgt="solid" class="${d.bg.type !== 'lin' ? 'on' : ''}">Uni</button><button data-bgt="lin" class="${d.bg.type === 'lin' ? 'on' : ''}">Dégradé</button></div></div>
         ${colorF(d.bg.type === 'lin' ? 'Couleur de départ' : 'Couleur', 'bg.c1', d.bg.c1)}
         ${d.bg.type === 'lin' ? colorF('Couleur d’arrivée', 'bg.c2', d.bg.c2) + rangeF('Angle', 'bg.a', 0, 360, 1, d.bg.a || 0, '°') : ''}
-        <p class="hint">Astuce : place une photo, un texte ou un bandeau à cheval sur deux slides. C’est ce qui crée l’effet panoramique.</p>`;
+`;
       return;
     }
     const head = `<h3>${typeOf(o)} <span class="acts"><button class="btn icon ghost" data-a="dup" aria-label="Dupliquer"><svg class="i sm"><use href="#i-copy"/></svg></button><button class="btn icon ghost" data-a="lock" aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button><button class="btn icon ghost danger" data-a="del" aria-label="Supprimer"><svg class="i sm"><use href="#i-trash"/></svg></button>${closeBtn}</span></h3>`;
@@ -479,6 +515,7 @@
   insp.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const o = selObj(), d = E.doc;
     if (b.dataset.sw) { setProp(b.dataset.sw, b.dataset.c); commit(); renderInsp(); draw(); return }
+    if (b.dataset.mode) { d.mode = b.dataset.mode; commit(); renderInsp(); renderThumbs(); draw(); return }
     if (b.dataset.bgt) { d.bg.type = b.dataset.bgt; commit(); renderInsp(); draw(); return }
     if (b.dataset.shk) { o.k = b.dataset.shk; commit(); renderInsp(); draw(); return }
     if (b.dataset.tfx) { o.tfx = b.dataset.tfx === 'none' ? '' : b.dataset.tfx; if (o.tfx === 'neon' && lum(o.col) < 90) o.col = '#A68BFF'; commit(); renderInsp(); draw(); return }
@@ -583,12 +620,13 @@
     if (!show) { bar.hidden = true; bar.dataset.k = ''; return }
     const k = o.id + (o.mid ? 1 : 0) + o.lk; const same = bar.dataset.k === k && !bar.hidden;
     let b = '';
+    const dot = col => `<span class="cdot" style="background:${esc(col || '#fff')}"></span>`, I = (c, ic, l) => `<button class="ic" data-c="${c}" aria-label="${l}">${ic}</button>`;
+    const more = I('more', IC('sliders'), 'Réglages'), del = `<button class="ic del" data-c="del" aria-label="Supprimer">${IC('trash')}</button>`;
     if (o.lk) b = `<button class="main" data-c="unlock">${IC('unlock')}Déverrouiller</button>`;
-    else if (o.t === 'text') b = `<button class="main" data-c="edit">Modifier</button><button data-c="font">Police</button><button data-c="col">Couleur</button><button data-c="fx">Effets</button><button data-c="more">${IC('sliders')}Réglages</button>`;
-    else if (o.t === 'img' && !o.mid) b = `<button class="main" data-c="pick">${IC('plus')}Ajouter une photo</button><button data-c="more">${IC('sliders')}Réglages</button>`;
-    else if (o.t === 'img') b = `<button class="main" data-c="crop">${IC('crop')}Recadrer</button><button data-c="flt">${IC('wand')}Filtres</button><button data-c="pick">Remplacer</button><button data-c="more">${IC('sliders')}Réglages</button>`;
-    else b = `<button class="main" data-c="col">Couleur</button><button data-c="more">${IC('sliders')}Réglages</button>`;
-    b += `<i class="sep"></i><button class="ic" data-c="dup" aria-label="Dupliquer">${IC('copy')}</button><button class="ic del" data-c="del" aria-label="Supprimer">${IC('trash')}</button>`;
+    else if (o.t === 'text') b = `<button class="main" data-c="edit">Modifier</button>${I('font', `<b class="aa" style="font-family:'${esc(o.ff)}'">Aa</b>`, 'Police')}${I('col', dot(o.col), 'Couleur')}${I('fx', IC('wand'), 'Effets')}${more}${del}`;
+    else if (o.t === 'img' && !o.mid) b = `<button class="main" data-c="pick">${IC('plus')}Photo</button>${more}${del}`;
+    else if (o.t === 'img') b = `<button class="main" data-c="crop">${IC('crop')}Recadrer</button>${I('flt', IC('wand'), 'Filtres')}${I('pick', IC('image'), 'Remplacer')}${more}${del}`;
+    else b = `<button class="main" data-c="col">${dot(o.fill)}Couleur</button>${more}${del}`;
     bar.innerHTML = b; bar.dataset.k = k;
     if (!same) { bar.hidden = true; bar.offsetWidth; bar.hidden = false; bar.scrollLeft = 0 }
   }
@@ -608,7 +646,6 @@
   function renderLayers(el) {
     const d = E.doc, list = d.objs.slice().reverse();
     el.innerHTML = `<h3>Calques <span class="acts">${closeBtn}</span></h3>
-      <p class="hint" style="margin:0">Du premier plan (en haut) à l’arrière-plan. Fais glisser ⋮⋮ pour changer l’ordre. Astuce : Alt + clic sur la toile sélectionne l’élément du dessous.</p>
       <div class="layers" id="lyr">${list.map(o => `<div class="layer ${o.id === E.sel ? 'on' : ''} ${o.hid ? 'hid' : ''}" data-id="${esc(o.id)}"><span class="grip" data-grip><svg class="i sm"><use href="#i-grip"/></svg></span><span class="thumb">${o.t === 'img' && o.mid ? `<img alt="" src="${esc(A.mediaById(o.mid)?.thumb || '')}" style="width:100%;height:100%;object-fit:cover">` : o.t === 'text' ? '<svg class="i sm"><use href="#i-text"/></svg>' : `<span style="width:16px;height:16px;border-radius:${o.k === 'ellipse' ? '50%' : '4px'};background:${esc(o.fill || '#ccc')}"></span>`}</span><span class="nm">${esc(nameOf(o))}<small>${typeOf(o)} · slide ${slideOf(o) + 1}</small></span><button class="btn icon ghost" data-lhid aria-label="${o.hid ? 'Afficher' : 'Masquer'}"><svg class="i sm"><use href="#i-${o.hid ? 'eye-off' : 'eye'}"/></svg></button><button class="btn icon ghost" data-llk aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button></div>`).join('') || '<p class="hint">La toile est vide.</p>'}</div>`;
     el.querySelector('[data-a="close"]').onclick = () => { E.panel = E.sel ? 'props' : null; refreshAll() };
     const lyr = el.querySelector('#lyr');

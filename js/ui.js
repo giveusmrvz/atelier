@@ -9,14 +9,14 @@
     const m = $('#modal'), cls = 'sheet' + (wide === true ? ' wide' : wide ? ' ' + wide : '');
     A.closePop?.();
     if (keep && !m.hidden && m.firstElementChild) { const sh = m.firstElementChild; sh.className = cls; sh.style.animation = 'none'; sh.innerHTML = html; A.segs(sh); return sh }
-    m.innerHTML = `<div class="${cls}" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false;
+    m.innerHTML = `<div class="${cls}" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false; document.documentElement.classList.add('lock');
     A.segs(m); return m.firstElementChild;
   };
-  A.closeModal = () => { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; const f = modalClose; modalClose = null; f && f() };
+  A.closeModal = () => { const m = $('#modal'); document.documentElement.classList.remove('lock'); m.hidden = true; m.innerHTML = ''; const f = modalClose; modalClose = null; f && f() };
   A.onModalClose = f => { modalClose = f };
   $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') A.closeModal() });
   A.ask = (title, msg, ok = 'Confirmer', danger) => new Promise(res => {
-    const s = A.modal(`<h2>${esc(title)}</h2><p class="muted" style="margin:0">${esc(msg)}</p><div class="row"><button class="btn" id="mNo">Annuler</button><button class="btn ${danger ? 'primary' : 'primary'}" id="mOk">${esc(ok)}</button></div>`);
+    const s = A.modal(`<h2>${esc(title)}</h2>${msg ? `<p class="muted">${esc(msg)}</p>` : ''}<div class="row"><button class="btn" id="mNo">Annuler</button><button class="btn ${danger ? 'primary' : 'primary'}" id="mOk">${esc(ok)}</button></div>`);
     A.onModalClose(() => res(false));
     s.querySelector('#mNo').onclick = A.closeModal;
     s.querySelector('#mOk').onclick = () => { modalClose = null; A.closeModal(); res(true) };
@@ -47,6 +47,10 @@
     p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.transformOrigin = (y < r.top ? 'bottom ' : 'top ') + (x + pw / 2 < r.left + r.width / 2 ? 'right' : 'left'); popEl = p; popAnchor = anchor;
   };
   document.addEventListener('pointerdown', e => { if (popEl && !popEl.contains(e.target) && !(popAnchor && popAnchor.contains(e.target))) A.closePop() }, true);
+
+  /* ---------- retour tactile ---------- */
+  A.buzz = (ms = 8) => { try { navigator.vibrate?.(ms) } catch (e) { } };
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && e.target.closest('button,.sl,label.upl,.tg')) A.buzz(6) }, { passive: true });
 
   /* ---------- pilules avec indicateur glissant ---------- */
   A.segs = (root = document) => {
@@ -160,49 +164,63 @@
 
   /* ---------- accueil ---------- */
   A.renderTop = () => { const sp = A.space(); $('#spaceName').textContent = sp.name; $('#spaceDot').style.background = sp.color; $('#meBtn').textContent = (S.user?.email || '·')[0].toUpperCase() };
-  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  S.mode = A.LS.get('atelier.mode') || 'classic';
+  const tplsOf = m => A.TPLS.filter(t => t[3] === m);
   A.renderHome = (anim) => {
     A.renderTop();
-    const fs = $('#fmtSeg');
-    if (fs.children.length < 2) fs.innerHTML = Object.keys(A.FORMATS).map(f => `<button data-f="${f}">${f}</button>`).join('');
-    A.setSeg(fs, b => b.dataset.f === S.fmt);
-    $('#nVal').textContent = S.n;
-    const now = new Date(), act = S.projects.filter(p => !p.del && (p.space || 'default') === S.space);
-    $('#issue').textContent = `N° ${String(act.length).padStart(2, '0')} · ${MOIS[now.getMonth()]} ${now.getFullYear()}`;
-    $('#tplCount').textContent = A.TPLS.length + ' modèles';
+    A.setSeg($('#modeSeg'), b => b.dataset.m === S.mode);
+    const act = S.projects.filter(p => !p.del && (p.space || 'default') === S.space);
     const last = act.sort((a, b) => b.up - a.up)[0], cc = $('#contCard');
-    cc.hidden = !last; $('.hero').classList.toggle('solo', !last);
-    if (last) { cc.dataset.open = last.id; cc.innerHTML = `<span class="cv">${last.thumb ? `<img alt="" src="${esc(last.thumb)}">` : ''}</span><span class="go">Reprendre →</span><span class="ct"><span class="mono">Continuer · ${A.ago(last.up)}</span><b>${esc(last.name)}</b><span class="mono">${last.n} slides · ${esc(last.fmt || '')}</span></span>` }
-    const h = 90 * (innerWidth <= 760 ? .8 : 1);
-    $('#tpls').innerHTML = A.TPLS.map(([k, l]) => `<button class="tpl ${k === S.tpl ? 'on' : ''}" data-t="${k}"><span class="tv"><canvas data-tc="${k}"></canvas></span><span class="tn">${l}</span></button>`).join('');
-    $$('[data-tc]').forEach(cv => { const d = A.newDoc(S.fmt, S.n, cv.dataset.tc); A.renderStrip(cv, d, h, () => null, 4); cv.style.width = (d.w * Math.min(d.n, 4) * h / d.h) + 'px' });
+    cc.hidden = !last;
+    if (last) { cc.dataset.open = last.id; cc.innerHTML = `<span class="cv">${last.thumb ? `<img alt="" src="${esc(last.thumb)}">` : ''}</span><span class="ct"><span class="mono">Reprendre</span><b>${esc(last.name)}</b></span><span class="go"><svg class="i sm"><use href="#i-arrow"/></svg></span>` }
+    const h = innerWidth <= 760 ? 70 : 84;
+    $('#tpls').innerHTML = tplsOf(S.mode).map(([k, l]) => `<button class="tpl" data-t="${k}"><span class="tv"><canvas data-tc="${k}"></canvas></span><span class="tn">${l}</span></button>`).join('');
+    $$('[data-tc]').forEach(cv => { const d = A.newDoc('4:5', 4, cv.dataset.tc, '', S.mode); A.renderStrip(cv, d, h, () => null, 3); cv.style.width = (d.w * Math.min(d.n, 3) * h / d.h) + 'px' });
     A.renderGrid();
     A.setSeg($('.recents .seg'), b => b.dataset.tab === (S.tab || 'all'));
-    if (anim) { A.stagger($('#tpls')); A.stagger($('#grid')); A.stagger($('.hero')) }
+    if (anim) { A.stagger($('#tpls')); A.stagger($('#grid')) }
     A.setSeg($('.mobnav'), b => b.id === 'mnProjects');
+    A.segs($('.modules'));
   };
   A.renderGrid = () => {
     const q = S.q.toLowerCase(), trash = S.tab === 'trash';
-    $('#projTitle').textContent = trash ? 'Corbeille' : 'Récents';
     const list = S.projects.filter(p => (p.space || 'default') === S.space && !!p.del === trash && (!q || p.name.toLowerCase().includes(q))).sort((a, b) => b.up - a.up);
     const g = $('#grid');
-    if (!list.length) { g.innerHTML = `<div class="empty">${trash ? 'La corbeille est vide.' : q ? 'Aucun projet ne correspond.' : 'Aucun projet dans cet espace pour l’instant. Choisis un modèle ci-dessus.'}</div>`; return }
-    g.innerHTML = list.map(p => `<article class="card"><button class="th" data-open="${esc(p.id)}" aria-label="Ouvrir ${esc(p.name)}">${p.thumb ? `<img alt="" src="${esc(p.thumb)}">` : ''}</button><div class="meta"><div><b>${esc(p.name)}</b><small>${p.n} slides · ${esc(p.fmt || '')} · ${A.ago(p.up)}</small></div><button class="btn icon ghost" data-menu="${esc(p.id)}" aria-label="Options"><svg class="i"><use href="#i-dots"/></svg></button></div></article>`).join('');
+    if (!list.length) { g.innerHTML = `<div class="empty">${trash ? 'Corbeille vide' : q ? 'Aucun résultat' : 'Aucun projet'}</div>`; return }
+    g.innerHTML = list.map(p => `<article class="card"><button class="th" data-open="${esc(p.id)}" aria-label="Ouvrir ${esc(p.name)}">${p.thumb ? `<img alt="" src="${esc(p.thumb)}">` : ''}</button><div class="meta"><div><b>${esc(p.name)}</b><small>${A.ago(p.up)}</small></div><button class="btn icon ghost" data-menu="${esc(p.id)}" aria-label="Options"><svg class="i sm"><use href="#i-dots"/></svg></button></div></article>`).join('');
   };
-  $('#fmtSeg').onclick = e => { const f = e.target.closest('[data-f]')?.dataset.f; if (f) { S.fmt = f; A.renderHome() } };
   $('#contCard').onclick = e => { const id = e.currentTarget.dataset.open; if (id) location.hash = 'p-' + id };
-  $('#nMinus').onclick = () => { S.n = Math.max(1, S.n - 1); A.renderHome() };
-  $('#nPlus').onclick = () => { S.n = Math.min(20, S.n + 1); A.renderHome() };
-  $('#tpls').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (!t) return; S.tpl = t; $$('.tpl').forEach(b => b.classList.toggle('on', b.dataset.t === t)) };
-  $('#tpls').ondblclick = e => { if (e.target.closest('[data-t]')) $('#createBtn').click() };
+  $('#modeSeg').onclick = e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m || m === S.mode) return; S.mode = m; A.LS.set('atelier.mode', m); A.renderHome(); A.stagger($('#tpls')) };
+  $('.modules').onclick = e => { const b = e.target.closest('.soon'); if (b) { A.toast(b.textContent + ' arrive bientôt.'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 260 }) } };
+  /* création : choisir un modèle ouvre un tiroir (format, nombre de slides) */
+  A.newSheet = (tpl) => {
+    const tp = A.TPLS.find(t => t[0] === tpl && t[3] === S.mode) || A.TPLS[0];
+    let n = Math.max(S.n, tp[2]), fmt = S.fmt, first = true;
+    const draw = () => {
+      const el = A.modal(`<div class="mhead"><h2>${esc(tp[1])}</h2><button class="btn icon ghost" id="mNo" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="newprev"><canvas id="npv"></canvas></div>
+        <div class="seg" data-seg="fmt">${Object.keys(A.FORMATS).map(f => `<button data-f="${f}" class="${f === fmt ? 'on' : ''}">${f}</button>`).join('')}</div>
+        <div class="newrow"><span class="muted">Slides</span><div class="stepper"><button class="btn icon soft" id="nMinus" aria-label="Moins">−</button><b>${n}</b><button class="btn icon soft" id="nPlus" aria-label="Plus">+</button></div></div>
+        <button class="btn primary big" id="mOk">Créer</button>`, false, !first);
+      first = false;
+      const d = A.newDoc(fmt, n, tpl, '', S.mode), cv = el.querySelector('#npv'), hh = 120;
+      A.renderStrip(cv, d, hh, () => null, 8); cv.style.width = (d.w * Math.min(d.n, 8) * hh / d.h) + 'px';
+      el.querySelector('#mNo').onclick = A.closeModal;
+      el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { fmt = b.dataset.f; S.fmt = fmt; draw() });
+      el.querySelector('#nMinus').onclick = () => { n = Math.max(tp[2], n - 1); S.n = n; draw() };
+      el.querySelector('#nPlus').onclick = () => { n = Math.min(20, n + 1); S.n = n; draw() };
+      el.querySelector('#mOk').onclick = () => { A.closeModal(); A.createProject(fmt, n, tpl) };
+    };
+    draw();
+  };
+  $('#tpls').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t) A.newSheet(t) };
   $('#search').oninput = e => { S.q = e.target.value; A.renderGrid() };
   $$('.recents .seg button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; A.setSeg($('.recents .seg'), x => x === b); A.renderGrid(); A.stagger($('#grid')) });
-  A.createProject = async () => {
-    const d = A.newDoc(S.fmt, S.n, S.tpl); d.thumb = A.makeThumb(d); S.projects.push(d);
+  A.createProject = async (fmt = S.fmt, n = S.n, tpl = 'photos') => {
+    const d = A.newDoc(fmt, n, tpl, '', S.mode); d.thumb = A.makeThumb(d); S.projects.push(d);
     try { await Store.put('projects', d) } catch (e) { A.toast('Enregistrement impossible pour le moment.') }
     location.hash = 'p-' + d.id;
   };
-  $('#createBtn').onclick = A.createProject;
   const nav = (id, fn) => { $(id).onclick = () => { A.setSeg($('.mobnav'), b => b.id === id.slice(1)); fn() } };
   const navBack = () => A.setSeg($('.mobnav'), b => b.id === 'mnProjects');
   nav('#mnProjects', () => scrollTo({ top: 0, behavior: 'smooth' }));
@@ -256,15 +274,18 @@
     const s = sp ? clone(sp) : { id: uid(), name: '', color: '#A68BFF', pal: ['#0F0E0C', '#F3EEE6'], styles: [] };
     s.styles = s.styles || [];
     const draw = (again) => {
-      const el = A.modal(`<h2>${sp ? 'Identité de l’espace' : 'Nouvel espace'}</h2><p class="muted" style="margin:0">Un espace par marque ou activité. Sa palette et ses styles de texte apparaissent dans l’éditeur.</p>
+      const cols = [...new Set([...A.BASECOLS, s.color])];
+      const el = A.modal(`<div class="mhead"><h2>${sp ? 'Ma marque' : 'Nouvel espace'}</h2><button class="btn icon ghost" id="mNo" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
       <label class="field"><span>Nom</span><input id="spN" type="text" value="${esc(s.name)}" placeholder="Ex. Hellobible"></label>
-      <div class="field"><span>Couleur de l’espace</span><div class="pal"><input type="color" id="spC" value="${esc(s.color)}"></div></div>
-      <div class="field"><span>Palette de marque · touche une pastille pour la retirer</span><div class="pal" id="spP">${s.pal.map((c, i) => `<button style="background:${esc(c)}" data-rm="${i}" aria-label="Retirer ${esc(c)}"></button>`).join('')}<input type="color" id="spAdd" value="#FF8A5B" aria-label="Choisir une couleur"><button class="btn sm" id="spAddB">Ajouter</button></div></div>
-      <div class="field"><span>Styles de texte</span>${s.styles.length ? s.styles.map((t, i) => `<div class="stylerow"><span style="font:${t.fw} 17px '${esc(t.ff)}';color:${esc(t.col === '#0F0E0C' || t.col === '#000000' ? '#F3EEE6' : t.col)}">${esc(t.name)}</span><button class="btn icon ghost" data-rs="${i}" aria-label="Supprimer le style"><svg class="i sm"><use href="#i-trash"/></svg></button></div>`).join('') : '<p class="hint">Dans l’éditeur, sélectionne un texte puis « Enregistrer comme style » pour l’ajouter ici.</p>'}</div>
-      <div class="row">${sp && sp.id !== 'default' ? '<button class="btn danger" id="spDel" style="margin-right:auto">Supprimer l’espace</button>' : ''}<button class="btn" id="mNo">Annuler</button><button class="btn primary" id="mOk">Enregistrer</button></div>`, false, again);
-      const keep = () => { s.name = el.querySelector('#spN').value; s.color = el.querySelector('#spC').value };
-      el.querySelector('#spP').onclick = e => { const i = e.target.dataset.rm; if (i != null) { keep(); s.pal.splice(+i, 1); draw(1) } };
-      el.querySelector('#spAddB').onclick = () => { keep(); s.pal.push(el.querySelector('#spAdd').value.toUpperCase()); draw(1) };
+      <div class="field"><span>Couleur</span><div class="sw" id="spC">${cols.map(c => `<button style="background:${esc(c)}" data-c="${esc(c)}" class="${c.toUpperCase() === s.color.toUpperCase() ? 'on' : ''}" aria-label="${esc(c)}"></button>`).join('')}<input type="color" id="spCc" value="${esc(s.color)}" aria-label="Autre couleur"></div></div>
+      <div class="field"><span>Palette</span><div class="sw" id="spP">${s.pal.map((c, i) => `<button class="rm" style="background:${esc(c)}" data-rm="${i}" aria-label="Retirer ${esc(c)}"></button>`).join('')}<input type="color" id="spAdd" value="#A68BFF" aria-label="Ajouter une couleur"></div></div>
+      ${s.styles.length ? `<div class="field"><span>Styles de texte</span>${s.styles.map((t, i) => `<div class="stylerow"><span style="font:${t.fw} 16px '${esc(t.ff)}'">${esc(t.name)}</span><button class="btn icon ghost" data-rs="${i}" aria-label="Supprimer le style"><svg class="i sm"><use href="#i-trash"/></svg></button></div>`).join('')}</div>` : ''}
+      <div class="row">${sp && sp.id !== 'default' ? '<button class="btn ghost danger" id="spDel" style="margin-right:auto">Supprimer</button>' : ''}<button class="btn primary" id="mOk">Enregistrer</button></div>`, false, again);
+      const keep = () => { s.name = el.querySelector('#spN').value };
+      el.querySelector('#spC').onclick = e => { const c = e.target.dataset?.c; if (c) { keep(); s.color = c; draw(1) } };
+      el.querySelector('#spCc').onchange = e => { keep(); s.color = e.target.value.toUpperCase(); draw(1) };
+      el.querySelector('#spP').onclick = e => { const i = e.target.dataset?.rm; if (i != null) { keep(); s.pal.splice(+i, 1); draw(1) } };
+      el.querySelector('#spAdd').onchange = e => { keep(); s.pal.push(e.target.value.toUpperCase()); draw(1) };
       el.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { keep(); s.styles.splice(+b.dataset.rs, 1); draw(1) });
       el.querySelector('#mNo').onclick = A.closeModal;
       el.querySelector('#spDel')?.addEventListener('click', async () => {
@@ -305,8 +326,7 @@
       const el = A.modal(`<div class="mhead"><h2>${pick ? 'Choisir des photos' : 'Bibliothèque'}</h2><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         ${pick ? '' : `<div class="seg small" data-seg="lt"><button data-lt="0" class="${trash ? '' : 'on'}">Photos</button><button data-lt="1" class="${trash ? 'on' : ''}">Corbeille</button></div>`}
         <label class="upl"><svg class="i sm"><use href="#i-plus"/></svg>Importer<input type="file" id="libIn" accept="image/*,.heic,.heif" multiple hidden></label></div></div>
-        <div class="lib">${list.map(m => { const k = sel.indexOf(m.id); return `<button data-m="${esc(m.id)}" class="${k >= 0 ? 'on' : ''}"><img alt="" src="${esc(m.thumb)}" loading="lazy">${k >= 0 ? `<span class="ck">${k + 1}</span>` : ''}<span class="nm">${esc(m.name)}</span></button>` }).join('') || `<div class="empty">${trash ? 'Corbeille vide.' : 'Aucune photo dans cet espace. Importe-les depuis ton ordinateur ou ton téléphone.'}</div>`}</div>
-        ${pick && opts.multi !== false ? '<p class="hint">Astuce : choisis plusieurs photos pour que l’Atelier te propose une mise en page automatique.</p>' : ''}
+        <div class="lib">${list.map(m => { const k = sel.indexOf(m.id); return `<button data-m="${esc(m.id)}" class="${k >= 0 ? 'on' : ''}"><img alt="" src="${esc(m.thumb)}" loading="lazy">${k >= 0 ? `<span class="ck">${k + 1}</span>` : ''}<span class="nm">${esc(m.name)}</span></button>` }).join('') || `<div class="empty">${trash ? 'Corbeille vide.' : 'Aucune photo'}</div>`}</div>
         <div class="row"><button class="btn" id="mNo">${pick ? 'Annuler' : 'Fermer'}</button>${pick ? `<button class="btn primary" id="mOk" ${sel.length ? '' : 'disabled'}>Ajouter${sel.length ? ' ' + sel.length : ''}</button>` : ''}</div>`, 'wide tall', !first);
       first = false;
       el.querySelector('#libIn').onchange = async e => { const ids = await A.importFiles(e.target.files); if (pick) sel.push(...(opts.multi === false ? ids.slice(0, 1) : ids)); paint() };
@@ -372,19 +392,18 @@
     const canShareFiles = !!(navigator.canShare && navigator.share);
     let first = true;
     const draw = () => {
-      const el = A.modal(`<h2>Publier ou exporter</h2>
+      const el = A.modal(`<div class="mhead"><h2>Exporter</h2><button class="btn icon ghost" id="mNo" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
         <div class="sec" style="display:flex;flex-direction:column;gap:10px">
-          <p class="muted" style="margin:0">${d.n} slides, dans l’ordre de publication, rendues depuis tes photos originales.</p>
           <div class="seg small"><button data-ef="jpg" class="${fmt === 'jpg' ? 'on' : ''}">JPG</button><button data-ef="png" class="${fmt === 'png' ? 'on' : ''}">PNG</button></div>
-          <div class="seg small"><button data-eb="0" class="${big ? '' : 'on'}">${d.w} × ${d.h} · Instagram</button><button data-eb="1" class="${big ? 'on' : ''}">${d.w * 2} × ${d.h * 2} · Max</button></div>
+          <div class="seg small"><button data-eb="0" class="${big ? '' : 'on'}">${d.w} × ${d.h}</button><button data-eb="1" class="${big ? 'on' : ''}">${d.w * 2} × ${d.h * 2}</button></div>
         </div>
         <div class="prog" id="exBar" hidden><i></i></div><p class="muted" id="exMsg" style="margin:0;font-size:13px"></p>
         <div class="row" style="justify-content:stretch;flex-direction:column">
-          ${files ? (canShareFiles ? `<button class="btn primary big" id="exShare"><svg class="i"><use href="#i-insta"/></svg>Partager vers Instagram</button>` : '') : `<button class="btn primary big" id="exPrep"><svg class="i"><use href="#i-insta"/></svg>${canShareFiles ? 'Préparer pour Instagram' : 'Préparer les slides'}</button>`}
-          ${files ? `<button class="btn big" id="exZip"><svg class="i"><use href="#i-download"/></svg>Télécharger le lot (.zip)</button>` : ''}
+          ${files ? (canShareFiles ? `<button class="btn primary big" id="exShare"><svg class="i"><use href="#i-insta"/></svg>Partager vers Instagram</button>` : '') : `<button class="btn primary big" id="exPrep"><svg class="i"><use href="#i-insta"/></svg>Préparer</button>`}
+          ${files ? `<button class="btn big" id="exZip"><svg class="i"><use href="#i-download"/></svg>Tout télécharger (.zip)</button>` : ''}
         </div>
-        ${files ? `<p class="hint">${canShareFiles ? 'Dans le menu qui s’ouvre, choisis <b>Instagram</b>, puis <b>Publication</b> : ton carrousel arrive prêt, dans l’ordre. Il ne reste que la légende.' : 'Le partage direct n’est pas disponible sur ce navigateur. Télécharge le lot, puis publie depuis instagram.com (bouton Créer) ou envoie les images sur ton téléphone.'}</p><div class="exgrid" id="exGrid"></div>` : ''}
-        <div class="row"><button class="btn" id="mNo">Fermer</button></div>`, false, !first);
+        ${files ? `<p class="hint">${canShareFiles ? 'Choisis <b>Instagram</b> puis <b>Publication</b>.' : 'Partage direct indisponible ici : télécharge le lot.'}</p><div class="exgrid" id="exGrid"></div>` : ''}
+`, false, !first);
       first = false;
       el.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { fmt = b.dataset.ef; A.LS.set('atelier.fmt', fmt); files = null; draw() });
       el.querySelectorAll('[data-eb]').forEach(b => b.onclick = () => { big = b.dataset.eb === '1'; A.LS.set('atelier.big', big ? '1' : '0'); files = null; draw() });
@@ -403,7 +422,7 @@
       });
       el.querySelector('#exZip')?.addEventListener('click', async () => A.download(await A.zip(files.map(f => ({ name: f.name, blob: f }))), A.slug(d.name) + '.zip'));
       const g = el.querySelector('#exGrid');
-      if (g && files) files.forEach((f, i) => { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.innerHTML = `<img alt="Slide ${i + 1}" src="${u}"><span>${i + 1} · télécharger</span>`; g.appendChild(a) });
+      if (g && files) files.forEach((f, i) => { const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.innerHTML = `<img alt="Slide ${i + 1}" src="${u}"><span>${i + 1}</span>`; g.appendChild(a) });
     };
     draw();
   };

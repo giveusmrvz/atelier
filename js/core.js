@@ -8,7 +8,7 @@ window.A = window.A || {};
     url: 'https://otqvlwiheyngqirepkfx.supabase.co',
     key: 'sb_publishable_c2TxVnTEV0iDyLg0MyXJ3A_TgFxd_5R',
     bucket: 'media',
-    version: '2.1.0'
+    version: '2.2.0'
   };
 
   /* ---------- utilitaires ---------- */

@@ -43,12 +43,7 @@
 <!-- Accueil -->
 <main id="home" class="home" hidden>
   <header class="topbar">
-    <span class="mono" id="issue">N° 01</span>
-    <nav class="seg modules hide-sm" aria-label="Modules">
-      <button class="on">Carrousels</button>
-      <button disabled>Graphisme <em>Bientôt</em></button>
-      <button disabled>Vidéo <em>Bientôt</em></button>
-    </nav>
+    <span class="logo">Atel<i>ier</i></span>
     <span class="grow"></span>
     <label class="search hide-sm"><svg class="i sm"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Rechercher"></label>
     <button class="pill hide-sm" id="libBtn"><svg class="i sm"><use href="#i-image"/></svg>Photos</button>
@@ -56,29 +51,21 @@
     <button class="avatar" id="meBtn" aria-label="Mon compte">·</button>
   </header>
 
-  <h1 class="mast">Atel<i>ier</i></h1>
-  <div class="rule"></div>
+  <nav class="seg modules" data-seg="mod" aria-label="Modules">
+    <button class="on" data-mod="carrousel">Carrousels</button>
+    <button data-mod="graphisme" class="soon">Graphisme</button>
+    <button data-mod="video" class="soon">Vidéo</button>
+  </nav>
 
-  <section class="hero">
-    <button class="cont" id="contCard" hidden></button>
-    <div class="newcard">
-      <span class="mono">Nouveau carrousel</span>
-      <h2 class="serif">Une toile, autant de slides que ton histoire en demande.</h2>
-      <div class="newrow">
-        <div class="seg" id="fmtSeg" data-seg="fmt"></div>
-        <div class="stepper"><button class="btn icon soft" id="nMinus" aria-label="Moins de slides">−</button><b id="nVal">4</b><button class="btn icon soft" id="nPlus" aria-label="Plus de slides">+</button></div>
-      </div>
-      <button class="btn primary big" id="createBtn">Créer le carrousel<svg class="i sm"><use href="#i-arrow"/></svg></button>
-    </div>
-  </section>
+  <button class="cont" id="contCard" hidden></button>
 
   <section class="block">
-    <div class="sechead"><h2 class="serif">Modèles</h2><span class="mono" id="tplCount"></span></div>
+    <div class="sechead"><h2 class="serif">Nouveau</h2><div class="seg small" id="modeSeg" data-seg="mode"><button data-m="classic">Classique</button><button data-m="pano">Panoramique</button></div></div>
     <div class="tpls" id="tpls"></div>
   </section>
 
   <section class="block recents">
-    <div class="sechead"><h2 class="serif" id="projTitle">Récents</h2><div class="seg small" data-seg="tab"><button data-tab="all" class="on">Projets</button><button data-tab="trash">Corbeille</button></div></div>
+    <div class="sechead"><h2 class="serif" id="projTitle">Projets</h2><div class="seg small" data-seg="tab"><button data-tab="all" class="on">Récents</button><button data-tab="trash">Corbeille</button></div></div>
     <div class="grid" id="grid"></div>
   </section>
 

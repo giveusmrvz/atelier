@@ -86,14 +86,14 @@
   };
 
   /* ---------- fond ---------- */
-  A.paintBg = (c, d) => {
-    const TW = d.w * d.n, H = d.h, b = d.bg;
+  A.paintBg = (c, d, x0 = 0, W) => {
+    const TW = W || d.w * d.n, H = d.h, b = d.bg;
     if (b.type === 'lin') {
-      const a = (b.a || 0) * Math.PI / 180, cx = TW / 2, cy = H / 2, L = Math.abs(TW * Math.cos(a)) / 2 + Math.abs(H * Math.sin(a)) / 2;
+      const a = (b.a || 0) * Math.PI / 180, cx = x0 + TW / 2, cy = H / 2, L = Math.abs(TW * Math.cos(a)) / 2 + Math.abs(H * Math.sin(a)) / 2;
       const g = c.createLinearGradient(cx - Math.cos(a) * L, cy - Math.sin(a) * L, cx + Math.cos(a) * L, cy + Math.sin(a) * L);
       g.addColorStop(0, b.c1); g.addColorStop(1, b.c2); c.fillStyle = g;
     } else c.fillStyle = b.c1;
-    c.fillRect(0, 0, TW, H);
+    c.fillRect(x0, 0, TW, H);
   };
 
   /* ---------- texte ---------- */
@@ -173,13 +173,25 @@
     }
     c.restore();
   };
-  A.paintDoc = (c, d, get, opt) => { A.paintBg(c, d); for (const o of d.objs) A.paintObj(c, o, get, opt) };
+  A.slideOf = (d, o) => Math.max(0, Math.min(d.n - 1, Math.floor((o.x + o.w / 2) / d.w)));
+  A.isClassic = d => d.mode === 'classic';
+  /* classique : chaque slide est indépendante (fond et éléments découpés slide par slide) */
+  A.paintDoc = (c, d, get, opt) => {
+    if (!A.isClassic(d)) { A.paintBg(c, d); for (const o of d.objs) A.paintObj(c, o, get, opt); return }
+    const only = opt && opt.slide != null ? opt.slide : null;
+    for (let i = 0; i < d.n; i++) {
+      if (only != null && i !== only) continue;
+      c.save(); c.beginPath(); c.rect(i * d.w, 0, d.w, d.h); c.clip(); A.paintBg(c, d, i * d.w, d.w);
+      for (const o of d.objs) if (A.slideOf(d, o) === i) A.paintObj(c, o, get, opt);
+      c.restore();
+    }
+  };
 
   A.renderSlide = (d, i, scale, get, opt) => {
     const cv = document.createElement('canvas'); cv.width = Math.round(d.w * scale); cv.height = Math.round(d.h * scale);
     const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high';
     c.setTransform(scale, 0, 0, scale, -i * d.w * scale, 0); RK = scale;
-    c.save(); c.beginPath(); c.rect(i * d.w, 0, d.w, d.h); c.clip(); A.paintDoc(c, d, get, opt); c.restore();
+    c.save(); c.beginPath(); c.rect(i * d.w, 0, d.w, d.h); c.clip(); A.paintDoc(c, d, get, { ...(opt || {}), slide: i }); c.restore();
     return cv;
   };
   A.renderStrip = (cv, d, hpx, get, maxN = 99, lines = true) => {
@@ -187,7 +199,7 @@
     cv.width = Math.round(d.w * n * s * dpr); cv.height = Math.round(hpx * dpr);
     const c = cv.getContext('2d'); c.setTransform(s * dpr, 0, 0, s * dpr, 0, 0); RK = s * dpr;
     c.save(); c.beginPath(); c.rect(0, 0, d.w * n, d.h); c.clip(); A.paintDoc(c, d, get); c.restore();
-    if (lines) {
+    if (lines && !A.isClassic(d)) {
       c.setTransform(dpr, 0, 0, dpr, 0, 0); c.strokeStyle = 'rgba(255,255,255,.6)'; c.setLineDash([3, 3]); c.lineWidth = 1;
       for (let i = 1; i < n; i++) { const x = Math.round(i * d.w * s) + .5; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, hpx); c.stroke() }
     }
@@ -206,20 +218,34 @@
   const P = (x, y, w, h, extra) => ({ id: uid(), t: 'img', x, y, w, h, r: 0, op: 1, rad: 0, mid: null, z: 1, ox: 0, oy: 0, ...extra });
   const R = (x, y, w, h, fill, extra) => ({ id: uid(), t: 'shape', k: 'rect', x, y, w, h, r: 0, op: 1, fill, rad: 0, sw: 0, ...extra });
   A.TPLS = [
-    ['vide', 'Toile vierge', 1],
-    ['pano', 'Panorama photo', 3],
-    ['liste', 'Titre + étapes', 4],
-    ['ap', 'Avant / Après', 2],
-    ['citation', 'Citation', 2],
-    ['galerie', 'Galerie', 4],
-    ['annonce', 'Annonce', 3]
+    ['photos', 'Photos', 1, 'classic'],
+    ['cadre', 'Photo + légende', 1, 'classic'],
+    ['titre', 'Couverture', 2, 'classic'],
+    ['vide', 'Vierge', 1, 'classic'],
+    ['pano', 'Panorama photo', 3, 'pano'],
+    ['liste', 'Titre + étapes', 4, 'pano'],
+    ['ap', 'Avant / Après', 2, 'pano'],
+    ['citation', 'Citation', 2, 'pano'],
+    ['galerie', 'Galerie', 4, 'pano'],
+    ['annonce', 'Annonce', 3, 'pano'],
+    ['vide', 'Vierge', 1, 'pano']
   ];
-  A.newDoc = (fmt, n, tpl, name) => {
+  A.newDoc = (fmt, n, tpl, name, mode) => {
     const [w, h] = A.FORMATS[fmt] || A.FORMATS['4:5'];
-    const min = (A.TPLS.find(t => t[0] === tpl) || [0, 0, 1])[2];
-    if (tpl !== 'vide') n = Math.max(n, min);
-    const d = { v: 2, id: uid(), name: name || 'Carrousel sans titre', space: A.S.space, fmt, w, h, n, bg: { type: 'solid', c1: '#F7F3EC', c2: '#EEE8FF', a: 0 }, objs: [], at: Date.now(), up: Date.now() };
+    const tp = A.TPLS.find(t => t[0] === tpl && (!mode || t[3] === mode)) || A.TPLS.find(t => t[0] === tpl) || [0, 0, 1, 'classic'];
+    n = Math.max(n, tp[2]);
+    const d = { v: 2, id: uid(), name: name || 'Carrousel sans titre', space: A.S.space, fmt, w, h, n, mode: mode || tp[3], bg: { type: 'solid', c1: '#F7F3EC', c2: '#EEE8FF', a: 0 }, objs: [], at: Date.now(), up: Date.now() };
     const TW = w * n, o = d.objs;
+    if (tpl === 'photos') { d.bg = { type: 'solid', c1: '#17150F', c2: '#17150F', a: 0 }; for (let i = 0; i < n; i++) o.push(P(i * w, 0, w, h)) }
+    if (tpl === 'cadre') {
+      for (let i = 0; i < n; i++) { o.push(P(i * w + w * .08, w * .08, w * .84, h - w * .08 - w * .26, { rad: 2 })); o.push(T(i * w + w * .08, h - w * .14, w * .84, i ? 'Ta légende' : 'Ton titre', w * .05, 400, '#0F0E0C', { ff: 'Gloock' })) }
+    }
+    if (tpl === 'titre') {
+      d.bg = { type: 'solid', c1: '#0F0E0C', c2: '#0F0E0C', a: 0 };
+      o.push(T(w * .08, h * .58, w * .84, 'Le titre de ton carrousel', w * .11, 400, '#F3EEE6', { ff: 'Gloock', lh: 1, ls: -2 }));
+      o.push(T(w * .08, h * .86, w * .84, 'Fais glisser →', w * .04, 500, ACC));
+      for (let i = 1; i < n; i++) o.push(P(i * w, 0, w, h));
+    }
     if (tpl === 'pano') {
       d.bg = { type: 'solid', c1: '#101114', c2: '#2a2b30', a: 0 };
       o.push(P(0, 0, TW, h));
