@@ -165,17 +165,22 @@
   /* ---------- accueil ---------- */
   A.renderTop = () => { const sp = A.space(); $('#spaceName').textContent = sp.name; $('#spaceDot').style.background = sp.color; $('#meBtn').textContent = (S.user?.email || '·')[0].toUpperCase() };
   S.mode = A.LS.get('atelier.mode') || 'classic';
+  S.kind = A.LS.get('atelier.kind') || 'carousel';
+  const kindOf = p => p.kind === 'design' ? 'design' : 'carousel';
   const tplsOf = m => A.TPLS.filter(t => t[3] === m);
   A.renderHome = (anim) => {
     A.renderTop();
-    A.setSeg($('#modeSeg'), b => b.dataset.m === S.mode);
-    const act = S.projects.filter(p => !p.del && (p.space || 'default') === S.space);
+    const des = S.kind === 'design';
+    A.setSeg($('.modules'), b => b.dataset.mod === (des ? 'graphisme' : 'carrousel'));
+    $('#modeSeg').hidden = des; if (!des) A.setSeg($('#modeSeg'), b => b.dataset.m === S.mode);
+    const act = S.projects.filter(p => !p.del && (p.space || 'default') === S.space && kindOf(p) === S.kind);
     const last = act.sort((a, b) => b.up - a.up)[0], cc = $('#contCard');
     cc.hidden = !last;
     if (last) { cc.dataset.open = last.id; cc.innerHTML = `<span class="cv">${last.thumb ? `<img alt="" src="${esc(last.thumb)}">` : ''}</span><span class="ct"><span class="mono">Reprendre</span><b>${esc(last.name)}</b></span><span class="go"><svg class="i sm"><use href="#i-arrow"/></svg></span>` }
     const h = innerWidth <= 760 ? 70 : 84;
-    $('#tpls').innerHTML = tplsOf(S.mode).map(([k, l]) => `<button class="tpl" data-t="${k}"><span class="tv"><canvas data-tc="${k}"></canvas></span><span class="tn">${l}</span></button>`).join('');
-    $$('[data-tc]').forEach(cv => { const d = A.newDoc('4:5', 4, cv.dataset.tc, '', S.mode); A.renderStrip(cv, d, h, () => null, 3); cv.style.width = (d.w * Math.min(d.n, 3) * h / d.h) + 'px' });
+    const list = des ? A.DTPLS : tplsOf(S.mode);
+    $('#tpls').innerHTML = list.map(([k, l]) => `<button class="tpl${des ? ' des' : ''}" data-t="${k}"><span class="tv"><canvas data-tc="${k}"></canvas></span><span class="tn">${l}</span></button>`).join('');
+    $$('[data-tc]').forEach(cv => { const d = des ? A.newDesign('portrait', cv.dataset.tc) : A.newDoc('4:5', 4, cv.dataset.tc, '', S.mode), hh = des ? h * 1.15 : h; A.renderStrip(cv, d, hh, () => null, 3); cv.style.width = (d.w * Math.min(d.n, 3) * hh / d.h) + 'px' });
     A.renderGrid();
     A.setSeg($('.recents .seg'), b => b.dataset.tab === (S.tab || 'all'));
     if (anim) { A.stagger($('#tpls')); A.stagger($('#grid')) }
@@ -184,14 +189,15 @@
   };
   A.renderGrid = () => {
     const q = S.q.toLowerCase(), trash = S.tab === 'trash';
-    const list = S.projects.filter(p => (p.space || 'default') === S.space && !!p.del === trash && (!q || p.name.toLowerCase().includes(q))).sort((a, b) => b.up - a.up);
+    const list = S.projects.filter(p => (p.space || 'default') === S.space && kindOf(p) === S.kind && !!p.del === trash && (!q || p.name.toLowerCase().includes(q))).sort((a, b) => b.up - a.up);
     const g = $('#grid');
     if (!list.length) { g.innerHTML = `<div class="empty">${trash ? 'Corbeille vide' : q ? 'Aucun résultat' : 'Aucun projet'}</div>`; return }
     g.innerHTML = list.map(p => `<article class="card"><button class="th" data-open="${esc(p.id)}" aria-label="Ouvrir ${esc(p.name)}">${p.thumb ? `<img alt="" src="${esc(p.thumb)}">` : ''}</button><div class="meta"><div><b>${esc(p.name)}</b><small>${A.ago(p.up)}</small></div><button class="btn icon ghost" data-menu="${esc(p.id)}" aria-label="Options"><svg class="i sm"><use href="#i-dots"/></svg></button></div></article>`).join('');
   };
   $('#contCard').onclick = e => { const id = e.currentTarget.dataset.open; if (id) location.hash = 'p-' + id };
   $('#modeSeg').onclick = e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m || m === S.mode) return; S.mode = m; A.LS.set('atelier.mode', m); A.renderHome(); A.stagger($('#tpls')) };
-  $('.modules').onclick = e => { const b = e.target.closest('.soon'); if (b) { A.toast(b.textContent + ' arrive bientôt.'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 260 }) } };
+  $('.modules').onclick = e => { const k = e.target.closest('[data-mod]:not(.soon)')?.dataset.mod; if (k) { const nk = k === 'graphisme' ? 'design' : 'carousel'; if (nk !== S.kind) { S.kind = nk; A.LS.set('atelier.kind', nk); A.go(() => A.renderHome(true)) } return }
+    const b = e.target.closest('.soon'); if (b) { A.toast(b.textContent + ' arrive bientôt.'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 260 }) } };
   /* création : choisir un modèle ouvre un tiroir (format, nombre de slides) */
   A.newSheet = (tpl) => {
     const tp = A.TPLS.find(t => t[0] === tpl && t[3] === S.mode) || A.TPLS[0];
@@ -213,7 +219,24 @@
     };
     draw();
   };
-  $('#tpls').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t) A.newSheet(t) };
+  $('#tpls').onclick = e => { const t = e.target.closest('[data-t]')?.dataset.t; if (t) S.kind === 'design' ? A.newDesignSheet(t) : A.newSheet(t) };
+  A.newDesignSheet = tpl => {
+    let fmt = A.LS.get('atelier.dfmt') || 'post', first = true;
+    const name = (A.DTPLS.find(t => t[0] === tpl) || [0, 'Création'])[1];
+    const draw = () => {
+      const el = A.modal(`<div class="mhead"><h2>${esc(name)}</h2><button class="btn icon ghost" id="mNo" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="newprev center"><canvas id="npv"></canvas></div>
+        <div class="fmts">${Object.entries(A.DFORMATS).map(([k, [w, h, l, r]]) => `<button data-f="${k}" class="${k === fmt ? 'on' : ''}"><i style="aspect-ratio:${w}/${h}"></i><span>${l}</span><small>${r}</small></button>`).join('')}</div>
+        <button class="btn primary big" id="mOk">Créer</button>`, false, !first);
+      first = false;
+      const d = A.newDesign(fmt, tpl), cv = el.querySelector('#npv'), hh = 150;
+      A.renderStrip(cv, d, hh, () => null, 1); cv.style.width = (d.w * hh / d.h) + 'px';
+      el.querySelector('#mNo').onclick = A.closeModal;
+      el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { fmt = b.dataset.f; A.LS.set('atelier.dfmt', fmt); draw() });
+      el.querySelector('#mOk').onclick = async () => { A.closeModal(); const d = A.newDesign(fmt, tpl); d.thumb = A.makeThumb(d); S.projects.push(d); try { await Store.put('projects', d) } catch (e) { } location.hash = 'p-' + d.id };
+    };
+    draw();
+  };
   $('#search').oninput = e => { S.q = e.target.value; A.renderGrid() };
   $$('.recents .seg button').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; A.setSeg($('.recents .seg'), x => x === b); A.renderGrid(); A.stagger($('#grid')) });
   A.createProject = async (fmt = S.fmt, n = S.n, tpl = 'photos') => {
@@ -361,10 +384,11 @@
     return map;
   };
   const toBlob = (c, type, q) => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('blob')), type, q));
-  A.renderFiles = async (d, { fmt = 'jpg', scale = 1, onP } = {}) => {
+  A.renderFiles = async (d, { fmt = 'jpg', scale = 1, onP, clear } = {}) => {
+    if (clear || d.bg?.type === 'none') fmt = 'png';
     const imgs = await A.fullImages(d, scale, f => onP?.(f * .4)), out = [], base = A.slug(d.name), type = fmt === 'png' ? 'image/png' : 'image/jpeg';
     for (let i = 0; i < d.n; i++) {
-      const c = A.renderSlide(d, i, scale, id => imgs.get(id) || A.prevImg(id), { full: 1 });
+      const c = A.renderSlide(d, i, scale, id => imgs.get(id) || A.prevImg(id), { full: 1, clean: 1, nobg: clear || d.bg?.type === 'none' });
       const blob = await toBlob(c, type, .93); c.width = c.height = 0;
       out.push(new File([blob], `${base}-${String(i + 1).padStart(2, '0')}.${fmt}`, { type }));
       onP?.(.4 + .6 * (i + 1) / d.n); await new Promise(r => setTimeout(r, 0));
@@ -378,7 +402,7 @@
     const sp = A.space();
     const el = A.modal(`<div class="ig"><div class="igh"><i></i>${esc(sp.name)}</div><div class="igs" id="igs">${Array.from({ length: d.n }, () => '<div></div>').join('')}</div><div class="igd">${Array.from({ length: d.n }, (_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div><div class="ign"><button class="btn icon soft" id="igp" aria-label="Précédente"><svg class="i"><use href="#i-chevron-left"/></svg></button><span id="igc">1 / ${d.n}</span><button class="btn icon soft" id="ign" aria-label="Suivante"><svg class="i"><use href="#i-chevron-right"/></svg></button></div><div class="row"><button class="btn" id="mNo">Fermer</button></div></div>`);
     const sc = el.querySelector('#igs'), cells = [...sc.children];
-    cells.forEach((c, i) => c.appendChild(A.renderSlide(d, i, 720 / d.w, A.prevImg)));
+    cells.forEach((c, i) => c.appendChild(A.renderSlide(d, i, 720 / d.w, A.prevImg, { clean: 1 })));
     const cur = () => Math.round(sc.scrollLeft / sc.clientWidth), go = i => cells[A.clamp(i, 0, d.n - 1)].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
     sc.onscroll = () => { const i = cur(); el.querySelectorAll('.igd i').forEach((x, k) => x.classList.toggle('on', k === i)); el.querySelector('#igc').textContent = `${i + 1} / ${d.n}` };
     el.querySelector('#igp').onclick = () => go(cur() - 1); el.querySelector('#ign').onclick = () => go(cur() + 1); el.querySelector('#mNo').onclick = A.closeModal;
@@ -388,30 +412,34 @@
 
   /* ---------- export et partage ---------- */
   A.openExport = d => {
-    let fmt = A.LS.get('atelier.fmt') || 'jpg', big = A.LS.get('atelier.big') === '1', files = null;
+    let fmt = A.LS.get('atelier.fmt') || 'jpg', big = A.LS.get('atelier.big') === '1', files = null, clear = d.bg?.type === 'none';
+    const one = d.n === 1;
     const canShareFiles = !!(navigator.canShare && navigator.share);
     let first = true;
     const draw = () => {
       const el = A.modal(`<div class="mhead"><h2>Exporter</h2><button class="btn icon ghost" id="mNo" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
         <div class="sec" style="display:flex;flex-direction:column;gap:10px">
-          <div class="seg small"><button data-ef="jpg" class="${fmt === 'jpg' ? 'on' : ''}">JPG</button><button data-ef="png" class="${fmt === 'png' ? 'on' : ''}">PNG</button></div>
+          <div class="seg small"><button data-ef="jpg" class="${fmt === 'jpg' && !clear ? 'on' : ''}" ${clear ? 'disabled' : ''}>JPG</button><button data-ef="png" class="${fmt === 'png' || clear ? 'on' : ''}">PNG</button></div>
+          <label class="tg">Fond transparent<input type="checkbox" id="exClear" ${clear ? 'checked' : ''}><i></i></label>
           <div class="seg small"><button data-eb="0" class="${big ? '' : 'on'}">${d.w} × ${d.h}</button><button data-eb="1" class="${big ? 'on' : ''}">${d.w * 2} × ${d.h * 2}</button></div>
         </div>
         <div class="prog" id="exBar" hidden><i></i></div><p class="muted" id="exMsg" style="margin:0;font-size:13px"></p>
         <div class="row" style="justify-content:stretch;flex-direction:column">
-          ${files ? (canShareFiles ? `<button class="btn primary big" id="exShare"><svg class="i"><use href="#i-insta"/></svg>Partager vers Instagram</button>` : '') : `<button class="btn primary big" id="exPrep"><svg class="i"><use href="#i-insta"/></svg>Préparer</button>`}
-          ${files ? `<button class="btn big" id="exZip"><svg class="i"><use href="#i-download"/></svg>Tout télécharger (.zip)</button>` : ''}
+          ${files ? (canShareFiles ? `<button class="btn primary big" id="exShare"><svg class="i"><use href="#i-share"/></svg>Partager</button>` : '') : `<button class="btn primary big" id="exPrep"><svg class="i"><use href="#i-insta"/></svg>Préparer</button>`}
+          ${files ? (one ? `<button class="btn big" id="exOne"><svg class="i"><use href="#i-download"/></svg>Télécharger</button>` : `<button class="btn big" id="exZip"><svg class="i"><use href="#i-download"/></svg>Tout télécharger (.zip)</button>`) : ''}
         </div>
-        ${files ? `<p class="hint">${canShareFiles ? 'Choisis <b>Instagram</b> puis <b>Publication</b>.' : 'Partage direct indisponible ici : télécharge le lot.'}</p><div class="exgrid" id="exGrid"></div>` : ''}
+        ${files ? `<p class="hint">${canShareFiles ? (one ? 'Choisis l’app de ton choix.' : 'Choisis <b>Instagram</b> puis <b>Publication</b>.') : 'Partage direct indisponible ici : télécharge le fichier.'}</p><div class="exgrid" id="exGrid"></div>` : ''}
 `, false, !first);
       first = false;
       el.querySelectorAll('[data-ef]').forEach(b => b.onclick = () => { fmt = b.dataset.ef; A.LS.set('atelier.fmt', fmt); files = null; draw() });
       el.querySelectorAll('[data-eb]').forEach(b => b.onclick = () => { big = b.dataset.eb === '1'; A.LS.set('atelier.big', big ? '1' : '0'); files = null; draw() });
       el.querySelector('#mNo').onclick = A.closeModal;
+      el.querySelector('#exClear').onchange = e => { clear = e.target.checked; files = null; draw() };
+      el.querySelector('#exOne')?.addEventListener('click', () => A.download(files[0], files[0].name));
       el.querySelector('#exPrep')?.addEventListener('click', async e => {
         e.currentTarget.disabled = true; const bar = el.querySelector('#exBar'), msg = el.querySelector('#exMsg'); bar.hidden = false;
-        msg.textContent = 'Préparation des slides…';
-        try { files = await A.renderFiles(d, { fmt, scale: big ? 2 : 1, onP: f => bar.firstElementChild.style.width = Math.round(f * 100) + '%' }); draw() }
+        msg.textContent = 'Préparation…';
+        try { files = await A.renderFiles(d, { fmt, clear, scale: big ? 2 : 1, onP: f => bar.firstElementChild.style.width = Math.round(f * 100) + '%' }); draw() }
         catch (err) { console.error(err); msg.textContent = 'La préparation a échoué. Réessaie, ou choisis la taille Instagram.'; e.currentTarget.disabled = false }
       });
       el.querySelector('#exShare')?.addEventListener('click', async () => {

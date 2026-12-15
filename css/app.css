@@ -331,6 +331,28 @@ svg.i.sm{width:16px;height:16px}
 .stylerow{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:16px;padding:8px 8px 8px 14px}
 .stylerow span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 
+.elgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.elgrid button,.masks button{aspect-ratio:1;border:0;border-radius:16px;background:var(--soft);display:grid;place-items:center;padding:8px}
+.elgrid img,.masks img{width:100%;height:100%;object-fit:contain;opacity:.92}
+.masks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.masks button{border-radius:14px;padding:9px}
+.masks button.on{box-shadow:inset 0 0 0 2px var(--acc);background:var(--accs)}
+.aligns{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.aligns button{height:42px;border:0;border-radius:12px;background:var(--soft);color:var(--ink);display:grid;place-items:center}
+.cpick{width:100%;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--soft);padding:4px;cursor:pointer}
+.cpick::-webkit-color-swatch-wrapper{padding:0}.cpick::-webkit-color-swatch{border:0;border-radius:8px}
+.fmts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fmts button{border:0;border-radius:18px;background:var(--soft);padding:12px 8px 10px;display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--ink)}
+.fmts button i{height:34px;max-width:60px;border-radius:5px;border:1.5px solid var(--ink2)}
+.fmts button span{font-size:12.5px;font-weight:500;text-align:center;line-height:1.15}
+.fmts button small{font-family:var(--mono);font-size:10px;color:var(--mute)}
+.fmts button.on{background:var(--accs);box-shadow:inset 0 0 0 2px var(--acc)}
+.fmts button.on i{border-color:var(--acc);background:rgba(166,139,255,.25)}
+.newprev.center{display:flex;justify-content:center}
+.exgrid img{background:repeating-conic-gradient(#2B2824 0 25%,#3A3631 0 50%) 0 0/14px 14px}
+.ed.design .slidebar,.ed.design .slidenav,.ed.design #viewSeg{display:none!important}
+.tpl.des .tv{height:150px}
+
 /* téléphone */
 @media (max-width:760px){
   .hide-sm{display:none!important}
@@ -370,10 +392,13 @@ svg.i.sm{width:16px;height:16px}
   .mobnav:not(.has-ind)>button.on{background:var(--bg)}
   .mobnav>.ind{position:absolute;z-index:0;top:5px;left:0;height:44px;border-radius:999px;background:var(--bg);transition:transform .45s var(--spring),width .45s var(--spring)}
 
-  .edtl{left:8px;right:8px;top:calc(8px + var(--safe-t));height:52px;padding:0 184px 0 4px;max-width:none}
+  .edtl{left:8px;right:8px;top:calc(8px + var(--safe-t));height:52px;padding:0 222px 0 4px;max-width:none}
   .ptitle input{width:100%;font-size:16px;text-overflow:ellipsis}
   .status{font-size:0;gap:0}
-  .status i{position:absolute;right:178px;top:22px}
+  .status i{position:absolute;right:216px;top:22px}
+  .edtr #prevBtn{width:38px;min-height:38px;padding:0;background:none}
+  .tpl.des .tv{height:120px}
+  .fmts button{padding:10px 6px 8px}
   .status:not(.pending):not(.err){display:none}
   .edtr{right:12px;top:calc(12px + var(--safe-t));height:44px;padding:0;background:none;border:0;backdrop-filter:none;-webkit-backdrop-filter:none;gap:0}
   .edtr .btn.icon{width:38px;min-height:38px}
