@@ -29,14 +29,19 @@
     Store.flush();
   };
 
+  let firstRoute = true;
   function route() {
     if (!S.user) return;
-    const h = location.hash.slice(1);
-    if (h.startsWith('p-')) { if (A.E.doc?.id !== h.slice(2)) A.openProject(h.slice(2)) }
-    else { if (A.E.doc) A.closeEditor(); else { $('#ed').hidden = true; $('#home').hidden = false; A.renderHome() } }
+    A.closePop(); if (!$('#modal').hidden) A.closeModal();
+    const h = location.hash.slice(1), anim = firstRoute; firstRoute = false;
+    A.go(() => {
+      if (h.startsWith('p-')) { if (A.E.doc?.id !== h.slice(2)) A.openProject(h.slice(2)) }
+      else { if (A.E.doc) A.closeEditor(); else { $('#ed').hidden = true; $('#home').hidden = false; A.renderHome(true) } }
+    });
+    if (anim && !h) { }
   }
   addEventListener('hashchange', route);
-  addEventListener('resize', () => { if (!$('#home').hidden) A.renderGrid() });
+  
 
   A.on('sync', ({ left, failed }) => {
     if (failed && left) console.info('Envoi en attente :', left);

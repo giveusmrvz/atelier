@@ -8,7 +8,7 @@ window.A = window.A || {};
     url: 'https://otqvlwiheyngqirepkfx.supabase.co',
     key: 'sb_publishable_c2TxVnTEV0iDyLg0MyXJ3A_TgFxd_5R',
     bucket: 'media',
-    version: '2.0.0'
+    version: '2.1.0'
   };
 
   /* ---------- utilitaires ---------- */
@@ -42,10 +42,28 @@ window.A = window.A || {};
 
   /* ---------- constantes de création ---------- */
   A.FORMATS = { '4:5': [1080, 1350], '3:4': [1080, 1440], '1:1': [1080, 1080], '9:16': [1080, 1920] };
-  A.FONTS = ['Geist', 'Inter Tight', 'Inter', 'Montserrat', 'Space Grotesk', 'Syne', 'Playfair Display', 'DM Serif Display', 'Fraunces', 'Bebas Neue', 'Caveat'];
-  A.WEIGHTS = [[400, 'Normal'], [500, 'Medium'], [600, 'Semi-gras'], [700, 'Gras'], [800, 'Extra-gras']];
-  A.BASECOLS = ['#0B0B0F', '#FFFFFF', '#2F5BFF', '#FF8A5B', '#F2B33D', '#34C759', '#F4E7D9', '#B8442E'];
-  A.DEFSPACE = { id: 'default', name: 'Perso', color: '#2F5BFF', pal: ['#0B0B0F', '#FFFFFF', '#2F5BFF'], styles: [] };
+  A.FONTLIST = [
+    ['Geist', 'Classiques', [400, 500, 600, 700, 800]], ['Inter', 'Classiques', [400, 500, 600, 700, 800]], ['DM Sans', 'Classiques', [400, 500, 700]], ['Manrope', 'Classiques', [400, 600, 800]], ['Outfit', 'Classiques', [300, 500, 700]], ['Plus Jakarta Sans', 'Classiques', [400, 600, 800]],
+    ['Gloock', 'Élégantes', [400]], ['Instrument Serif', 'Élégantes', [400], 1], ['Fraunces', 'Élégantes', [400, 600, 800]], ['Playfair Display', 'Élégantes', [400, 700, 900]], ['Cormorant Garamond', 'Élégantes', [400, 600, 700]], ['Bodoni Moda', 'Élégantes', [400, 600, 800]], ['DM Serif Display', 'Élégantes', [400]], ['Young Serif', 'Élégantes', [400]], ['Libre Caslon Display', 'Élégantes', [400]],
+    ['Anton', 'Affiches', [400]], ['Bebas Neue', 'Affiches', [400]], ['Archivo Black', 'Affiches', [400]], ['Big Shoulders Display', 'Affiches', [700, 900]], ['Oswald', 'Affiches', [400, 600, 700]], ['Unbounded', 'Affiches', [400, 700, 900]], ['Syne', 'Affiches', [500, 700, 800]], ['Dela Gothic One', 'Affiches', [400]], ['Space Grotesk', 'Affiches', [400, 500, 700]],
+    ['Monoton', 'Fantaisie', [400]], ['Bungee', 'Fantaisie', [400]], ['Bungee Shade', 'Fantaisie', [400]], ['Shrikhand', 'Fantaisie', [400]], ['Rubik Mono One', 'Fantaisie', [400]], ['Righteous', 'Fantaisie', [400]], ['Abril Fatface', 'Fantaisie', [400]], ['Rampart One', 'Fantaisie', [400]], ['Climate Crisis', 'Fantaisie', [400]],
+    ['Caveat', 'Manuscrites', [400, 700]], ['Pacifico', 'Manuscrites', [400]], ['Permanent Marker', 'Manuscrites', [400]], ['Homemade Apple', 'Manuscrites', [400]], ['Dancing Script', 'Manuscrites', [400, 700]], ['Satisfy', 'Manuscrites', [400]], ['Gloria Hallelujah', 'Manuscrites', [400]], ['Reenie Beanie', 'Manuscrites', [400]], ['Nothing You Could Do', 'Manuscrites', [400]],
+    ['Space Mono', 'Machine', [400, 700]], ['DM Mono', 'Machine', [400, 500]], ['Courier Prime', 'Machine', [400, 700]], ['Special Elite', 'Machine', [400]]
+  ];
+  A.FONTS = A.FONTLIST.map(f => f[0]);
+  A.FONTCATS = ['Classiques', 'Élégantes', 'Affiches', 'Fantaisie', 'Manuscrites', 'Machine'];
+  A.fontInfo = n => A.FONTLIST.find(f => f[0] === n) || ['Geist', 'Classiques', [400, 500, 600, 700, 800]];
+  const loadedCss = new Set(['Geist', 'Gloock', 'Geist Mono']);
+  A.loadFont = n => {
+    if (loadedCss.has(n)) return; loadedCss.add(n);
+    const f = A.fontInfo(n), fam = n.replace(/ /g, '+');
+    const spec = f[3] ? `${fam}:ital@0;1` : f[2].length > 1 ? `${fam}:wght@${f[2].join(';')}` : fam;
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${spec}&display=swap`;
+    l.onload = () => A.emit && A.emit('fontcss', n); document.head.appendChild(l);
+  };
+  A.WEIGHTS = [[300, 'Léger'], [400, 'Normal'], [500, 'Medium'], [600, 'Semi-gras'], [700, 'Gras'], [800, 'Extra-gras'], [900, 'Noir']];
+  A.BASECOLS = ['#0F0E0C', '#F3EEE6', '#FFFFFF', '#A68BFF', '#E8344E', '#D4F23C', '#FFB37A', '#6FA8FF'];
+  A.DEFSPACE = { id: 'default', name: 'Perso', color: '#A68BFF', pal: ['#0F0E0C', '#F3EEE6', '#A68BFF'], styles: [] };
 
   /* ---------- état global ---------- */
   A.S = {

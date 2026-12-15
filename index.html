@@ -5,27 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Atelier</title>
 <meta name="description" content="Atelier : studio de création de carrousels panoramiques.">
-<meta name="theme-color" content="#F5F5F7">
+<meta name="theme-color" content="#0F0E0C">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Atelier">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter+Tight:wght@400;600;700;800&family=Inter:wght@400;500;600;700&family=Montserrat:wght@400;600;800&family=Playfair+Display:wght@400;700;800&family=DM+Serif+Display&family=Bebas+Neue&family=Space+Grotesk:wght@400;600;700&family=Caveat:wght@400;700&family=Fraunces:wght@400;600;800&family=Syne:wght@600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&family=Gloock&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 
-<div id="boot" class="boot"><div class="boot-in"><span class="logo-mark lg"></span><span class="spin"></span></div></div>
+<div id="boot" class="boot"><div class="boot-in"><span class="mast sm">Atel<i>ier</i></span><span class="spin"></span></div></div>
 
 <!-- Connexion -->
 <main id="auth" class="auth" hidden>
   <div class="auth-card">
-    <div class="brand"><span class="logo-mark"></span>Atelier</div>
-    <h1 id="authTitle">Bon retour</h1>
+    <span class="mono">Atelier · studio de carrousels</span>
+    <h1 id="authTitle" class="serif">Bon retour</h1>
     <p class="muted" id="authSub">Connecte-toi pour retrouver tes carrousels sur tous tes appareils.</p>
     <form id="authForm" class="auth-form">
       <label class="field"><span>E-mail</span><input id="authEmail" type="email" autocomplete="email" required></label>
@@ -42,78 +42,76 @@
 
 <!-- Accueil -->
 <main id="home" class="home" hidden>
-  <header class="topbar float">
-    <div class="brand"><span class="logo-mark"></span>Atelier</div>
-    <span class="vsep"></span>
-    <button class="btn ghost" id="spaceBtn"><span class="dot" id="spaceDot"></span><span id="spaceName">Perso</span><svg class="i sm"><use href="#i-chevron-down"/></svg></button>
-    <nav class="seg modules" aria-label="Modules">
+  <header class="topbar">
+    <span class="mono" id="issue">N° 01</span>
+    <nav class="seg modules hide-sm" aria-label="Modules">
       <button class="on">Carrousels</button>
       <button disabled>Graphisme <em>Bientôt</em></button>
       <button disabled>Vidéo <em>Bientôt</em></button>
     </nav>
-    <label class="search"><svg class="i sm"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Rechercher"></label>
-    <button class="btn icon ghost" id="libBtn" aria-label="Bibliothèque"><svg class="i"><use href="#i-image"/></svg></button>
+    <span class="grow"></span>
+    <label class="search hide-sm"><svg class="i sm"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Rechercher"></label>
+    <button class="pill hide-sm" id="libBtn"><svg class="i sm"><use href="#i-image"/></svg>Photos</button>
+    <button class="pill" id="spaceBtn"><span class="dot" id="spaceDot"></span><span id="spaceName">Perso</span><svg class="i sm"><use href="#i-chevron-down"/></svg></button>
     <button class="avatar" id="meBtn" aria-label="Mon compte">·</button>
   </header>
 
+  <h1 class="mast">Atel<i>ier</i></h1>
+  <div class="rule"></div>
+
   <section class="hero">
-    <div class="hero-head">
-      <div>
-        <p class="eyebrow">Nouveau carrousel</p>
-        <h1>Une seule toile, autant de slides<br class="hide-sm"> que ton histoire en demande.</h1>
+    <button class="cont" id="contCard" hidden></button>
+    <div class="newcard">
+      <span class="mono">Nouveau carrousel</span>
+      <h2 class="serif">Une toile, autant de slides que ton histoire en demande.</h2>
+      <div class="newrow">
+        <div class="seg" id="fmtSeg" data-seg="fmt"></div>
+        <div class="stepper"><button class="btn icon soft" id="nMinus" aria-label="Moins de slides">−</button><b id="nVal">4</b><button class="btn icon soft" id="nPlus" aria-label="Plus de slides">+</button></div>
       </div>
-      <div class="newbar float">
-        <span class="lbl">Format</span>
-        <div class="seg" id="fmtSeg"></div>
-        <span class="vsep"></span>
-        <span class="lbl">Slides</span>
-        <div class="stepper"><button class="btn icon soft" id="nMinus" aria-label="Moins">−</button><b id="nVal">3</b><button class="btn icon soft" id="nPlus" aria-label="Plus">+</button></div>
-        <button class="btn primary" id="createBtn">Créer le carrousel<svg class="i sm"><use href="#i-arrow"/></svg></button>
-      </div>
+      <button class="btn primary big" id="createBtn">Créer le carrousel<svg class="i sm"><use href="#i-arrow"/></svg></button>
     </div>
+  </section>
+
+  <section class="block">
+    <div class="sechead"><h2 class="serif">Modèles</h2><span class="mono" id="tplCount"></span></div>
     <div class="tpls" id="tpls"></div>
   </section>
 
-  <section class="recents">
-    <div class="sechead">
-      <h2 id="projTitle">Récents</h2>
-      <div class="seg small"><button data-tab="all" class="on">Projets</button><button data-tab="trash">Corbeille</button></div>
-    </div>
+  <section class="block recents">
+    <div class="sechead"><h2 class="serif" id="projTitle">Récents</h2><div class="seg small" data-seg="tab"><button data-tab="all" class="on">Projets</button><button data-tab="trash">Corbeille</button></div></div>
     <div class="grid" id="grid"></div>
   </section>
 
-  <nav class="mobnav float" aria-label="Navigation">
-    <button class="on" id="mnProjects"><svg class="i"><use href="#i-grid"/></svg>Projets</button>
-    <button class="plus" id="mnNew" aria-label="Nouveau carrousel"><svg class="i"><use href="#i-plus"/></svg></button>
-    <button id="mnLib"><svg class="i"><use href="#i-image"/></svg>Photos</button>
+  <nav class="mobnav" aria-label="Navigation" data-seg="mobnav">
+    <button class="on" id="mnProjects">Projets</button>
+    <button id="mnLib">Photos</button>
+    <button id="mnBrand">Marques</button>
   </nav>
 </main>
 
 <!-- Éditeur -->
 <section id="ed" class="ed" hidden>
-  <div class="stage dots" id="stage"><canvas id="cv"></canvas>
+  <div class="stage grain" id="stage"><canvas id="cv"></canvas>
     <button class="slidenav prev" id="snPrev" aria-label="Slide précédente"><svg class="i"><use href="#i-chevron-left"/></svg></button>
     <button class="slidenav next" id="snNext" aria-label="Slide suivante"><svg class="i"><use href="#i-chevron-right"/></svg></button>
-    <div class="croptip float" id="cropTip" hidden>Fais glisser la photo pour choisir la partie visible <button class="btn primary sm" id="cropDone">Terminé</button></div>
+    <div class="croptip" id="cropTip" hidden><span>Fais glisser la photo · pince pour zoomer</span><button class="btn primary sm" id="cropDone">Terminé</button></div>
   </div>
 
-  <div class="edtl float">
+  <div class="edtl">
     <button class="btn icon ghost" id="backBtn" aria-label="Retour aux projets"><svg class="i"><use href="#i-chevron-left"/></svg></button>
-    <input id="pname" aria-label="Nom du projet">
-    <span id="status" class="status"><i></i><span>Enregistré</span></span>
+    <div class="ptitle"><input id="pname" aria-label="Nom du projet"><span id="status" class="status"><i></i><span>Enregistré</span></span></div>
   </div>
 
-  <div class="edtr float">
+  <div class="edtr">
     <button class="btn icon ghost" id="undoBtn" aria-label="Annuler"><svg class="i"><use href="#i-undo"/></svg></button>
     <button class="btn icon ghost" id="redoBtn" aria-label="Rétablir"><svg class="i"><use href="#i-redo"/></svg></button>
-    <span class="vsep"></span>
-    <div class="seg small viewseg" id="viewSeg"><button data-v="canvas">Toile</button><button data-v="slide">Slide</button></div>
-    <button class="btn icon ghost" id="verBtn" aria-label="Versions"><svg class="i"><use href="#i-history"/></svg></button>
-    <button class="btn soft hide-sm" id="prevBtn"><svg class="i"><use href="#i-eye"/></svg>Aperçu</button>
-    <button class="btn primary" id="expBtn"><span class="hide-sm">Exporter</span><svg class="i sm show-sm"><use href="#i-share"/></svg></button>
+    <div class="seg small viewseg hide-sm" id="viewSeg" data-seg="view"><button data-v="canvas">Toile</button><button data-v="slide">Slide</button></div>
+    <button class="btn icon ghost hide-sm" id="verBtn" aria-label="Versions"><svg class="i"><use href="#i-history"/></svg></button>
+    <button class="btn soft hide-sm" id="prevBtn">Aperçu</button>
+    <button class="btn primary" id="expBtn">Exporter</button>
   </div>
 
-  <nav class="tools float" aria-label="Outils">
+  <nav class="tools" aria-label="Outils">
     <button data-tool="photo" aria-label="Photos"><svg class="i"><use href="#i-image"/></svg><span>Photos</span></button>
     <button data-tool="text" aria-label="Texte"><svg class="i"><use href="#i-text"/></svg><span>Texte</span></button>
     <button data-tool="shape" aria-label="Formes"><svg class="i"><use href="#i-shapes"/></svg><span>Formes</span></button>
@@ -121,9 +119,14 @@
     <button data-tool="layers" aria-label="Calques"><svg class="i"><use href="#i-layers"/></svg><span>Calques</span></button>
   </nav>
 
-  <aside class="insp float" id="insp" aria-label="Propriétés"></aside>
+  <div class="ctx" id="ctx" hidden></div>
+  <aside class="insp" id="insp" aria-label="Propriétés"><div class="grab" id="grab"><i></i></div><div class="insp-in" id="inspIn"></div></aside>
+  <div class="slidebar" id="slidebar"></div>
 
-  <div class="slidebar float" id="slidebar"></div>
+  <div class="tedit" id="tedit" hidden>
+    <div class="tedit-top"><button class="btn ghost" id="teCancel">Annuler</button><span class="mono">Texte</span><button class="btn primary" id="teOk">OK</button></div>
+    <textarea id="teArea" rows="3" aria-label="Texte"></textarea>
+  </div>
 </section>
 
 <div id="modal" class="modal" hidden></div>
