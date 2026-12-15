@@ -1,0 +1,560 @@
+/* Atelier — éditeur de carrousel */
+(function (A) {
+  'use strict';
+  const { $, $$, esc, clone, uid, clamp, S, Store } = A;
+  const E = A.E = { doc: null, sel: null, hist: [], hi: -1, dirty: false, saving: false, again: false, cur: 0, guides: [], crop: false, panel: null, view: A.LS.get('atelier.view') || (A.isMobile() ? 'slide' : 'canvas') };
+  const V = A.V = { z: .3, x: 0, y: 0 };
+  const cv = $('#cv'), cx = cv.getContext('2d');
+  let DPR = 1;
+
+  /* ---------- historique et sauvegarde ---------- */
+  const snap = () => JSON.stringify({ n: E.doc.n, bg: E.doc.bg, objs: E.doc.objs });
+  function setStatus(s) {
+    const el = $('#status'); el.className = 'status ' + (s === 'ok' ? '' : s);
+    el.lastElementChild.textContent = s === 'ok' ? (S.online ? 'Enregistré' : 'Enregistré sur l’appareil') : s === 'pending' ? 'Enregistrement…' : 'Erreur, nouvel essai…';
+  }
+  A.on('net', () => { if (E.doc && !E.dirty) setStatus('ok') });
+  function commit() {
+    const s = snap(); if (E.hist[E.hi] === s) return;
+    E.hist = E.hist.slice(0, E.hi + 1); E.hist.push(s); if (E.hist.length > 100) E.hist.shift(); E.hi = E.hist.length - 1;
+    markDirty(); updUndo(); thumbsLater();
+  }
+  A.commit = commit;
+  function applySnap(s) { Object.assign(E.doc, JSON.parse(s)); if (E.sel && !selObj()) E.sel = null; E.cur = Math.min(E.cur, E.doc.n - 1); markDirty(); refreshAll(); updUndo(); renderThumbs() }
+  const undo = () => { if (E.hi > 0) { E.hi--; applySnap(E.hist[E.hi]) } };
+  const redo = () => { if (E.hi < E.hist.length - 1) { E.hi++; applySnap(E.hist[E.hi]) } };
+  function updUndo() { $('#undoBtn').disabled = E.hi <= 0; $('#redoBtn').disabled = E.hi >= E.hist.length - 1 }
+  let saveT;
+  function markDirty() { E.dirty = true; setStatus('pending'); clearTimeout(saveT); saveT = setTimeout(save, 700) }
+  async function save() {
+    if (!E.doc) return; if (E.saving) { E.again = true; return } if (!E.dirty) return;
+    E.saving = true; E.dirty = false; const d = E.doc; d.up = Date.now();
+    try {
+      d.thumb = A.makeThumb(d); await Store.put('projects', d);
+      const i = S.projects.findIndex(p => p.id === d.id), c = clone(d); if (i >= 0) S.projects[i] = c; else S.projects.push(c);
+      setStatus(E.dirty ? 'pending' : 'ok');
+    } catch (e) { console.error(e); E.dirty = true; setStatus('err'); setTimeout(save, 4000) }
+    E.saving = false; if (E.again) { E.again = false; save() }
+  }
+  A.saveNow = save;
+
+  /* ---------- versions ---------- */
+  const stripDoc = d => { const c = clone(d); delete c.thumb; delete c.up; return c };
+  async function addVersion(label) {
+    const d = E.doc, v = { id: uid(), pid: d.id, at: Date.now(), up: Date.now(), label, dev: A.DEV, data: JSON.stringify(stripDoc(d)) };
+    await Store.put('versions', v);
+    const vs = (await Store.listVersions(d.id)).sort((a, b) => b.at - a.at);
+    for (const o of vs.slice(30)) await Store.del('versions', o.id);
+  }
+  async function openVersions() {
+    const el = A.modal(`<h2>Versions</h2><p class="muted" style="margin:0">Restaurer une version n’efface rien : l’état actuel est d’abord gardé comme version.</p><div><button class="btn primary" id="vNew">Créer une version maintenant</button></div><div class="vlist" id="vl"><div><span class="muted">Chargement…</span></div></div><div class="row"><button class="btn" id="mNo">Fermer</button></div>`);
+    el.querySelector('#mNo').onclick = A.closeModal;
+    el.querySelector('#vNew').onclick = async () => { const n = await A.askText('Nom de la version', 'Version du ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })); if (n) { await save(); await addVersion(n); A.toast('Version créée.') } openVersions() };
+    let vs = []; try { vs = (await Store.listVersions(E.doc.id)).sort((a, b) => b.at - a.at) } catch (e) { }
+    const vl = el.querySelector('#vl'); if (!vl) return;
+    vl.innerHTML = vs.map(v => { let n = '?'; try { n = JSON.parse(v.data).n } catch (e) { } return `<div><span>${esc(v.label)}<small>${new Date(v.at).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })} · ${esc(v.dev)} · ${n} slides</small></span><button class="btn sm" data-v="${esc(v.id)}">Restaurer</button></div>` }).join('') || '<div><span class="muted">Aucune version pour l’instant.</span></div>';
+    vl.onclick = async e => {
+      const id = e.target.dataset.v; if (!id) return; const v = vs.find(x => x.id === id);
+      await addVersion('Avant restauration'); const data = JSON.parse(v.data);
+      Object.assign(E.doc, { n: data.n, bg: data.bg, objs: data.objs }); E.sel = null; E.cur = 0; commit(); refreshAll(); fit(); A.closeModal();
+      A.toast('Version restaurée. L’état précédent reste disponible dans les versions.', 3500);
+    };
+  }
+
+  /* ---------- ouverture et fermeture ---------- */
+  A.openProject = async id => {
+    const p = S.projects.find(x => x.id === id); if (!p || p.del) { location.hash = ''; return }
+    const d = clone(p);
+    d.objs.forEach(o => { if (o.t === 'img' && o.path && !o.mid) o.mid = o.path }); // compat
+    Object.assign(E, { doc: d, sel: null, cur: 0, hist: [], hi: -1, dirty: false, crop: false, panel: null });
+    E.hist = [snap()]; E.hi = 0;
+    $('#home').hidden = true; $('#auth').hidden = true; $('#ed').hidden = false; $('#pname').value = d.name; setStatus('ok'); updUndo();
+    setView(E.view, true); resize(); fit(); refreshAll(); renderThumbs();
+    try { const vs = (await Store.listVersions(id)).sort((a, b) => b.at - a.at), cur = JSON.stringify(stripDoc(E.doc)); if (!vs.length || vs[0].data !== cur) await addVersion('Ouverture du projet') } catch (e) { }
+  };
+  A.closeEditor = () => { save(); E.doc = null; E.crop = false; $('#ed').hidden = true; $('#home').hidden = false; A.closePop(); A.renderHome() };
+  $('#backBtn').onclick = () => { location.hash = '' };
+  $('#pname').onchange = e => { E.doc.name = e.target.value.trim() || 'Carrousel sans titre'; markDirty() };
+  $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
+  $('#verBtn').onclick = openVersions;
+  $('#prevBtn').onclick = () => { save(); A.openPreview(E.doc) };
+  $('#expBtn').onclick = () => { save(); A.openExport(E.doc) };
+
+  /* ---------- vues : toile / slide ---------- */
+  function setView(v, silent) {
+    E.view = v; A.LS.set('atelier.view', v);
+    $('#ed').classList.toggle('slidemode', v === 'slide');
+    $$('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    if (!silent) { fit(); renderSlides() }
+  }
+  $('#viewSeg').onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v) setView(v) };
+  $('#snPrev').onclick = () => goSlide(E.cur - 1);
+  $('#snNext').onclick = () => goSlide(E.cur + 1);
+
+  /* ---------- dessin ---------- */
+  function resize() { const r = cv.getBoundingClientRect(); DPR = Math.min(devicePixelRatio || 1, 2); cv.width = Math.max(1, Math.round(r.width * DPR)); cv.height = Math.max(1, Math.round(r.height * DPR)); draw() }
+  const ro = new ResizeObserver(() => { if (E.doc) { resize(); if (E.view === 'slide') fit() } }); ro.observe(cv);
+  const area = () => {
+    const W = cv.clientWidth, H = cv.clientHeight, m = A.isMobile();
+    const top = m ? 72 : 88, bot = m ? 170 : 104, left = m ? 12 : 92, right = m ? 12 : (selObj() || E.panel ? 332 : 92);
+    return { x: left, y: top, w: Math.max(80, W - left - right), h: Math.max(80, H - top - bot) };
+  };
+  function fit(all) {
+    if (!E.doc) return; const d = E.doc, a = area(), TW = d.w * d.n;
+    if (E.view === 'slide') { const z = Math.min(a.w / d.w, a.h / d.h) * .94; V.z = z; V.x = a.x + (a.w - d.w * z) / 2 - E.cur * d.w * z; V.y = a.y + (a.h - d.h * z) / 2 + 8 }
+    else {
+      const zA = Math.min(a.w / TW, a.h / d.h), zH = a.h / d.h; let z = zA;
+      if (!all && zA < zH * .45) z = Math.min(zH, a.w / (d.w * 1.35));
+      V.z = z; V.y = a.y + (a.h - d.h * z) / 2 + 8; V.x = TW * z <= a.w ? a.x + (a.w - TW * z) / 2 : a.x;
+    }
+    draw(); updZoom();
+  }
+  A.fit = fit;
+  let anim = 0;
+  function goSlide(i, smooth = true) {
+    const d = E.doc; i = clamp(i, 0, d.n - 1); E.cur = i; renderSlides();
+    if (E.view !== 'slide') { const a = area(); V.x = a.x + a.w / 2 - (i + .5) * d.w * V.z; draw(); return }
+    const a = area(), tx = a.x + (a.w - d.w * V.z) / 2 - i * d.w * V.z;
+    if (!smooth) { V.x = tx; draw(); return }
+    cancelAnimationFrame(anim); const x0 = V.x, t0 = performance.now();
+    const step = t => { const k = Math.min(1, (t - t0) / 260), e = 1 - Math.pow(1 - k, 3); V.x = x0 + (tx - x0) * e; draw(); if (k < 1) anim = requestAnimationFrame(step) };
+    anim = requestAnimationFrame(step);
+  }
+  A.goSlide = goSlide;
+  const zoomAt = (px, py, f) => { const z = clamp(V.z * f, .03, 4); V.x = px - (px - V.x) * z / V.z; V.y = py - (py - V.y) * z / V.z; V.z = z; draw(); updZoom() };
+  const toDoc = (px, py) => ({ x: (px - V.x) / V.z, y: (py - V.y) / V.z });
+  const scr = p => ({ x: V.x + p.x * V.z, y: V.y + p.y * V.z });
+  let raf = 0;
+  function draw() { if (!E.doc || raf) return; raf = requestAnimationFrame(() => { raf = 0; paint() }) }
+  A.draw = draw;
+  A.on('img', () => { draw(); thumbsLater() }); A.on('font', () => { draw(); thumbsLater() });
+  function corners(o) { const c0x = o.x + o.w / 2, c0y = o.y + o.h / 2, a = (o.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => { const lx = sx * o.w / 2, ly = sy * o.h / 2; return { x: c0x + lx * c - ly * s, y: c0y + lx * s + ly * c } }) }
+  function handles(o) {
+    const cs = corners(o).map(scr), a = (o.r || 0) * Math.PI / 180, top = { x: (cs[0].x + cs[1].x) / 2, y: (cs[0].y + cs[1].y) / 2 };
+    const H = cs.map((p, i) => ({ t: 'c', i, ...p }));
+    H.push({ t: 'rot', x: top.x + Math.sin(a) * 30, y: top.y - Math.cos(a) * 30 });
+    if (o.t === 'text') H.push({ t: 'w', x: (cs[1].x + cs[2].x) / 2, y: (cs[1].y + cs[2].y) / 2 });
+    return H;
+  }
+  function paint() {
+    const d = E.doc, c = cx, TW = d.w * d.n;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+    const k = DPR * V.z; c.setTransform(k, 0, 0, k, DPR * V.x, DPR * V.y); A.setRK(k); c.imageSmoothingQuality = 'high';
+    c.save(); c.shadowColor = 'rgba(15,15,20,.16)'; c.shadowBlur = 40 * DPR; c.shadowOffsetY = 10 * DPR; c.fillStyle = '#fff'; c.fillRect(0, 0, TW, d.h); c.restore();
+    c.save(); c.globalAlpha = .2; for (const o of d.objs) A.paintObj(c, o, A.prevImg); c.restore();
+    c.save(); c.beginPath(); c.rect(0, 0, TW, d.h); c.clip(); A.paintDoc(c, d, A.prevImg); c.restore();
+    if (E.crop) { const o = selObj(); if (o && o.t === 'img' && o.mid) { const im = A.prevImg(o.mid); if (im) { c.save(); c.translate(o.x + o.w / 2, o.y + o.h / 2); c.rotate((o.r || 0) * Math.PI / 180); if (o.fx) c.scale(-1, 1); const g = A.imgDraw(o, im); c.globalAlpha = .35; c.drawImage(im, g.dx, g.dy, g.iw, g.ih); c.restore() } } }
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const sw = d.w * V.z, sh = d.h * V.z;
+    if (E.view === 'slide') {
+      c.fillStyle = 'rgba(237,237,240,.86)'; const x0 = V.x + E.cur * sw;
+      c.fillRect(0, 0, x0, cv.height); c.fillRect(x0 + sw, 0, cv.width, cv.height);
+    }
+    for (let i = 1; i < d.n; i++) { const x = Math.round(V.x + i * sw) + .5; c.setLineDash([5, 5]); c.lineWidth = 1; c.strokeStyle = 'rgba(11,11,15,.28)'; c.beginPath(); c.moveTo(x, V.y); c.lineTo(x, V.y + sh); c.stroke() }
+    c.setLineDash([]); c.font = '600 12px Geist, Inter, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'bottom';
+    for (let i = 0; i < d.n; i++) { c.fillStyle = i === E.cur ? '#2F5BFF' : '#8A8A93'; c.fillText(String(i + 1), V.x + (i + .5) * sw, V.y - 8) }
+    c.strokeStyle = '#2F5BFF'; c.lineWidth = 1;
+    for (const g of E.guides) { c.beginPath(); if (g.x != null) { const x = V.x + g.x * V.z; c.moveTo(x, V.y - 14); c.lineTo(x, V.y + sh + 14) } else { const y = V.y + g.y * V.z; c.moveTo(V.x - 14, y); c.lineTo(V.x + TW * V.z + 14, y) } c.stroke() }
+    const o = selObj();
+    if (o && !o.hid) {
+      const cs = corners(o).map(scr); c.strokeStyle = '#2F5BFF'; c.lineWidth = 1.5; c.beginPath(); cs.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); c.stroke();
+      if (!o.lk && !E.crop) {
+        const hs = handles(o), top = { x: (cs[0].x + cs[1].x) / 2, y: (cs[0].y + cs[1].y) / 2 }, rh = hs.find(h => h.t === 'rot');
+        c.beginPath(); c.moveTo(top.x, top.y); c.lineTo(rh.x, rh.y); c.stroke();
+        for (const h of hs) { c.fillStyle = '#fff'; c.strokeStyle = '#2F5BFF'; c.lineWidth = 1.5; c.beginPath(); if (h.t === 'rot') c.arc(h.x, h.y, 7, 0, Math.PI * 2); else if (h.t === 'w') A.rr(c, h.x - 4, h.y - 11, 8, 22, 4); else A.rr(c, h.x - 5.5, h.y - 5.5, 11, 11, 3); c.fill(); c.stroke() }
+        const spans = Math.floor((aabb(o).r - 1) / d.w) - Math.floor((aabb(o).l + 1) / d.w);
+        if (spans >= 1) { const b = cs.reduce((m, p) => ({ x: Math.min(m.x, p.x), y: Math.max(m.y, p.y) }), { x: 1e9, y: -1e9 }); const t = `Traverse ${spans + 1} slides`; c.font = '500 11px Geist, sans-serif'; const tw = c.measureText(t).width + 16; c.fillStyle = '#2F5BFF'; A.rr(c, b.x, b.y + 10, tw, 22, 6); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, b.x + 8, b.y + 21) }
+      } else if (o.lk) { c.fillStyle = '#2F5BFF'; c.font = '600 11px Geist, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillText('Verrouillé', cs[0].x, cs[0].y - 6) }
+    }
+    $('#snPrev').disabled = E.cur <= 0; $('#snNext').disabled = E.cur >= d.n - 1;
+  }
+  function updZoom() { const z = $('#zLbl'); if (z) z.textContent = Math.round(V.z * 100) + ' %' }
+  const selObj = () => E.doc?.objs.find(o => o.id === E.sel);
+  A.selObj = selObj;
+  function hits(p) { const out = [], objs = E.doc.objs; for (let i = objs.length - 1; i >= 0; i--) { const o = objs[i]; if (o.hid) continue; const a = -(o.r || 0) * Math.PI / 180, dx = p.x - (o.x + o.w / 2), dy = p.y - (o.y + o.h / 2), lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a); if (Math.abs(lx) <= o.w / 2 && Math.abs(ly) <= o.h / 2) out.push(o) } return out }
+  const slideOf = o => { const d = E.doc; return clamp(Math.floor((o.x + o.w / 2) / d.w), 0, d.n - 1) };
+  const visSlide = () => { if (E.view === 'slide') return E.cur; const d = E.doc; return clamp(Math.floor(((cv.clientWidth / 2 - V.x) / V.z) / d.w), 0, d.n - 1) };
+  function select(id, opts = {}) {
+    if (E.sel !== id) E.crop = false; E.sel = id; const o = selObj();
+    if (o && E.view !== 'slide') E.cur = slideOf(o);
+    if (id) E.panel = 'props'; else if (!opts.keepPanel) E.panel = null;
+    refreshAll();
+  }
+  A.select = select;
+  function refreshAll() { renderInsp(); renderSlides(); draw(); $('#cropTip').hidden = !E.crop; $$('.tools button').forEach(b => b.classList.toggle('on', (b.dataset.tool === 'layers' && E.panel === 'layers') || (b.dataset.tool === 'bg' && E.panel === 'doc'))) }
+  A.refreshAll = refreshAll;
+
+  /* ---------- pointeur ---------- */
+  const PT = new Map(); let G = null;
+  function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
+  function snapMove(o) {
+    const d = E.doc, th = 7 / V.z, bx = aabb(o), X = [], Y = [0, d.h / 2, d.h]; E.guides = [];
+    for (let i = 0; i <= d.n; i++) { X.push(i * d.w); if (i < d.n) X.push(i * d.w + d.w / 2) }
+    for (const q of d.objs) { if (q === o || q.hid) continue; const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
+    const cxx = (bx.l + bx.r) / 2, cyy = (bx.t + bx.b) / 2; let bdx = null, gx = null, bdy = null, gy = null;
+    for (const x of X) for (const v of [bx.l, cxx, bx.r]) { const dd = x - v; if (Math.abs(dd) < th && (bdx == null || Math.abs(dd) < Math.abs(bdx))) { bdx = dd; gx = x } }
+    for (const y of Y) for (const v of [bx.t, cyy, bx.b]) { const dd = y - v; if (Math.abs(dd) < th && (bdy == null || Math.abs(dd) < Math.abs(bdy))) { bdy = dd; gy = y } }
+    if (bdx != null) { o.x += bdx; E.guides.push({ x: gx }) } if (bdy != null) { o.y += bdy; E.guides.push({ y: gy }) }
+  }
+  const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
+  let lastTap = 0;
+  cv.addEventListener('pointerdown', e => {
+    if (!E.doc) return; cv.setPointerCapture(e.pointerId); A.closePop(); const lp = local(e); PT.set(e.pointerId, lp);
+    if (PT.size === 2) {
+      const [a, b] = [...PT.values()]; if (G && G.moved && G.m !== 'pan' && G.m !== 'swipe') commit();
+      const o = selObj();
+      G = E.crop && o ? { m: 'pinchcrop', o, z0: o.z || 1, d0: Math.hypot(a.x - b.x, a.y - b.y) } : { m: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), z0: V.z, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, vx: V.x, vy: V.y };
+      E.guides = []; return;
+    }
+    if (PT.size > 2) return;
+    const p = toDoc(lp.x, lp.y), o = selObj(), R = e.pointerType === 'touch' ? 22 : 12;
+    if (E.crop && o) { if (hits(p).includes(o) || true) { G = { m: 'crop', o, lp, ox: o.ox || 0, oy: o.oy || 0, moved: false }; return } }
+    if (o && !o.lk && !o.hid) {
+      const h = handles(o).find(h => Math.hypot(h.x - lp.x, h.y - lp.y) < R);
+      if (h) {
+        const o0 = clone(o), cs = corners(o);
+        if (h.t === 'rot') G = { m: 'rot', o, o0 };
+        else if (h.t === 'w') G = { m: 'w', o, o0, fix: { x: (cs[0].x + cs[3].x) / 2, y: (cs[0].y + cs[3].y) / 2 } };
+        else G = { m: 'res', o, o0, i: h.i, fix: cs[(h.i + 2) % 4] };
+        G.lp = lp; return;
+      }
+    }
+    const hs = hits(p);
+    let t = hs[0] || null;
+    if (e.altKey && hs.length > 1 && o) { const k = hs.indexOf(o); t = hs[(k + 1) % hs.length] }
+    else if (o && hs.includes(o) && e.pointerType !== 'mouse') t = o; // au doigt, on garde la sélection courante
+    if (t) {
+      const now = Date.now(), dbl = t.id === E.sel && now - lastTap < 320; lastTap = now;
+      if (t.id !== E.sel) select(t.id);
+      if (dbl) { if (t.t === 'text') focusText(); else if (t.t === 'img' && t.mid) startCrop(); return }
+      G = { m: 'move', o: t, o0: clone(t), p0: p, lp, moved: false }; return;
+    }
+    G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: false };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp);
+    if (G.m === 'pinch' || G.m === 'pinchcrop') {
+      if (PT.size < 2) return; const [a, b] = [...PT.values()], dd = Math.hypot(a.x - b.x, a.y - b.y);
+      if (G.m === 'pinchcrop') { G.o.z = clamp(G.z0 * dd / G.d0, 1, 4); draw(); return }
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z = clamp(G.z0 * dd / G.d0, .03, 4);
+      V.x = mid.x - (G.mid.x - G.vx) * z / G.z0; V.y = mid.y - (G.mid.y - G.vy) * z / G.z0; V.z = z; draw(); updZoom(); return;
+    }
+    if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) G.moved = true;
+    if (G.m === 'pan') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
+    if (G.m === 'swipe') { if (G.moved) { V.x = G.vx + (lp.x - G.lp.x); draw() } return }
+    if (G.m === 'crop') {
+      const o = G.o, im = A.prevImg(o.mid); if (!im || !G.moved) return; const g = A.imgDraw({ ...o, ox: 0, oy: 0 }, im);
+      const a = -(o.r || 0) * Math.PI / 180, ddx = (lp.x - G.lp.x) / V.z, ddy = (lp.y - G.lp.y) / V.z;
+      let lx = ddx * Math.cos(a) - ddy * Math.sin(a), ly = ddx * Math.sin(a) + ddy * Math.cos(a); if (o.fx) lx = -lx;
+      o.ox = g.ex > 0 ? clamp(G.ox - 2 * lx / g.ex, -1, 1) : 0; o.oy = g.ey > 0 ? clamp(G.oy - 2 * ly / g.ey, -1, 1) : 0; draw(); return;
+    }
+    const p = toDoc(lp.x, lp.y), o = G.o, o0 = G.o0;
+    if (G.m === 'move') { if (!G.moved || o.lk) return; o.x = o0.x + p.x - G.p0.x; o.y = o0.y + p.y - G.p0.y; if (!e.altKey) snapMove(o); draw(); return }
+    if (G.m === 'rot') { let a = Math.atan2(p.y - (o.y + o.h / 2), p.x - (o.x + o.w / 2)) * 180 / Math.PI + 90; a = ((a + 540) % 360) - 180; const sn = Math.round(a / 15) * 15; if (Math.abs(a - sn) < 3) a = sn; o.r = Math.round(a * 10) / 10; draw(); return }
+    const a = (o0.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), vx = p.x - G.fix.x, vy = p.y - G.fix.y, lx = vx * c + vy * s, ly = -vx * s + vy * c;
+    if (G.m === 'w') { const w = Math.max(40, lx), ncx = G.fix.x + c * w / 2, ncy = G.fix.y + s * w / 2; o.w = w; o.x = ncx - w / 2; o.y = ncy - o.h / 2; draw(); return }
+    if (G.m === 'res') {
+      const sx = [-1, 1, 1, -1][G.i], sy = [-1, -1, 1, 1][G.i]; let w = Math.max(20, lx * sx), h = Math.max(20, ly * sy);
+      const uni = o.t === 'text' || (o.t === 'img' && !e.shiftKey) || (o.t === 'shape' && e.shiftKey);
+      if (uni) { const k = Math.max(.05, (lx * sx * o0.w + ly * sy * o0.h) / (o0.w * o0.w + o0.h * o0.h)); w = o0.w * k; h = o0.h * k; if (o.t === 'text') o.fs = Math.max(6, Math.round(o0.fs * k)) }
+      const hx = sx * w / 2, hy = sy * h / 2, ncx = G.fix.x + hx * c - hy * s, ncy = G.fix.y + hx * s + hy * c; o.w = w; o.h = h; o.x = ncx - w / 2; o.y = ncy - h / 2; draw();
+    }
+  });
+  function endPtr(e) {
+    if (!PT.has(e.pointerId)) return; PT.delete(e.pointerId); if (!G) return;
+    if (G.m === 'pinch' || G.m === 'pinchcrop') { if (G.m === 'pinchcrop') { commit(); renderInsp() } if (PT.size === 0) G = null; else { const [lp] = [...PT.values()]; G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: true } } return }
+    if (G.m === 'swipe') {
+      const dx = V.x - G.vx;
+      if (!G.moved) { if (E.crop) endCrop(); else select(null) }
+      else if (dx < -50) goSlide(E.cur + 1); else if (dx > 50) goSlide(E.cur - 1); else goSlide(E.cur);
+    } else if (G.m === 'pan') { if (!G.moved) { if (E.crop) endCrop(); else select(null) } }
+    else if (G.m === 'crop') { if (G.moved) commit(); else if (!hits(toDoc(local(e).x, local(e).y)).includes(G.o)) endCrop() }
+    else if (G.moved || G.m !== 'move') { commit(); renderInsp() }
+    E.guides = []; G = null; draw();
+  }
+  cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+  cv.addEventListener('wheel', e => {
+    e.preventDefault(); const lp = local(e);
+    if (e.ctrlKey || e.metaKey) { if (E.crop && selObj()) { const o = selObj(); o.z = clamp((o.z || 1) * Math.exp(-e.deltaY * .01), 1, 4); draw(); clearTimeout(wheelT); wheelT = setTimeout(() => { commit(); renderInsp() }, 300); return } zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return }
+    if (E.view === 'slide') { wheelAcc += e.deltaX || (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0); clearTimeout(wheelT); wheelT = setTimeout(() => { if (wheelAcc > 40) goSlide(E.cur + 1); else if (wheelAcc < -40) goSlide(E.cur - 1); wheelAcc = 0 }, 80); return }
+    const big = Math.abs(e.deltaY) > Math.abs(e.deltaX); V.x -= big && !e.shiftKey ? e.deltaY : e.deltaX; if (e.shiftKey) V.y -= e.deltaY; draw();
+  }, { passive: false });
+  let wheelT, wheelAcc = 0;
+
+  /* ---------- clavier ---------- */
+  let nudgeT;
+  addEventListener('keydown', e => {
+    if (!E.doc || $('#ed').hidden) return;
+    if (e.key === 'Escape') { if (!$('#modal').hidden) A.closeModal(); else if (E.crop) endCrop(); else select(null); return }
+    if (!$('#modal').hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+    const mod = e.metaKey || e.ctrlKey, o = selObj();
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return }
+    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return }
+    if (!o) { if (e.key === 'ArrowRight' && E.view === 'slide') goSlide(E.cur + 1); if (e.key === 'ArrowLeft' && E.view === 'slide') goSlide(E.cur - 1); return }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); delObj(); return }
+    if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); dupObj(); return }
+    if (e.key === 'Enter' && o.t === 'text') { e.preventDefault(); focusText(); return }
+    const st = e.shiftKey ? 10 : 1, dx = { ArrowLeft: -st, ArrowRight: st }[e.key] || 0, dy = { ArrowUp: -st, ArrowDown: st }[e.key] || 0;
+    if ((dx || dy) && !o.lk) { e.preventDefault(); o.x += dx; o.y += dy; draw(); clearTimeout(nudgeT); nudgeT = setTimeout(commit, 400) }
+  });
+
+  /* ---------- recadrage ---------- */
+  function startCrop() { const o = selObj(); if (!o || o.t !== 'img' || !o.mid) return; E.crop = true; o.z = o.z || 1; refreshAll() }
+  function endCrop() { E.crop = false; refreshAll() }
+  $('#cropDone').onclick = endCrop;
+
+  /* ---------- éléments ---------- */
+  const lum = hex => { const c = (hex || '#fff').replace('#', ''); const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16); return (r * 299 + g * 587 + b * 114) / 1000 };
+  const ink = () => lum(E.doc.bg.c1) > 150 ? '#0B0B0F' : '#FFFFFF';
+  function add(o) { E.doc.objs.push(o); commit(); select(o.id) }
+  function addText(kind, style) {
+    const d = E.doc, s = visSlide();
+    const P = { title: [.1, 800, 'Ton titre ici', 'Geist', 1.05, -2], sub: [.058, 600, 'Un sous-titre', 'Geist', 1.15, -1], body: [.04, 400, 'Ton texte. Raconte ici ce qui se passe sur cette slide.', 'Inter', 1.35, 0] }[kind] || [.06, 700, 'Texte', 'Geist', 1.15, 0];
+    const fs = Math.round(d.w * P[0]);
+    const o = { id: uid(), t: 'text', x: s * d.w + d.w * .1, y: d.h * .42, w: d.w * .8, h: fs * 1.2, r: 0, op: 1, ff: P[3], fs, fw: P[1], col: ink(), al: 'left', lh: P[4], ls: P[5], text: P[2] };
+    if (style) applyStyle(o, style), o.text = style.name;
+    add(o); if (!A.isMobile()) focusText();
+  }
+  function addShape(k) {
+    const d = E.doc, s = visSlide(), sz = d.w * .3;
+    const o = { id: uid(), t: 'shape', k: k === 'circle' ? 'ellipse' : 'rect', x: s * d.w + d.w / 2 - sz / 2, y: d.h / 2 - sz / 2, w: sz, h: sz, r: 0, op: 1, fill: '#2F5BFF', rad: k === 'round' ? 18 : 0, sw: 0, stroke: '#FFFFFF' };
+    if (k === 'line') { o.w = d.w * .7; o.h = Math.max(4, d.w * .006); o.x = s * d.w + d.w * .15; o.y = d.h / 2; o.fill = ink() }
+    if (k === 'band') { o.w = d.w * Math.min(d.n, 2.2); o.h = d.h * .14; o.x = s * d.w + d.w * .4; o.y = d.h * .7; o.r = -4 }
+    add(o);
+  }
+  function placePhotos(ids) {
+    const d = E.doc, o = selObj(); if (!ids.length) return;
+    if (o && o.t === 'img' && ids.length === 1) { o.mid = ids[0]; o.ox = 0; o.oy = 0; o.z = 1; commit(); refreshAll(); return }
+    const s0 = visSlide(); let last = null;
+    ids.forEach((id, i) => {
+      const m = A.mediaById(id); if (!m) return; let s = s0 + i; if (s >= d.n) { if (d.n >= 20) s = d.n - 1; else d.n = s + 1 }
+      const k = Math.min(d.w * .84 / m.w, d.h * .84 / m.h), w = m.w * k, h = m.h * k;
+      last = { id: uid(), t: 'img', x: s * d.w + (d.w - w) / 2, y: (d.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: id, z: 1, ox: 0, oy: 0 }; d.objs.push(last);
+    });
+    commit(); renderThumbs(); if (last) select(last.id);
+  }
+  function addPhotos(ids) {
+    if (ids.length < 2) return placePhotos(ids);
+    let style = 'pano', seed = 0;
+    const draw_ = () => {
+      const res = A.autoLayout({ ...E.doc }, ids, style, seed), empty = !E.doc.objs.some(o => o.t === 'img' && o.mid) && E.doc.objs.length < 4;
+      const prev = { ...clone(E.doc), objs: res.objs, n: res.n };
+      const el = A.modal(`<h2>Mise en page automatique</h2><p class="muted" style="margin:0">L’Atelier compose tes ${ids.length} photos sur la toile. Tu pourras tout ajuster ensuite.</p>
+        <div class="seg">${A.LAYOUTS.map(([k, l]) => `<button data-st="${k}" class="${k === style ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div style="background:var(--stage);border-radius:14px;padding:14px;overflow-x:auto"><canvas id="alPrev" style="display:block;height:140px"></canvas></div>
+        <div class="row"><button class="btn" id="alPlain">Ajouter sans composer</button><button class="btn" id="alMix">Mélanger</button><button class="btn primary" id="alOk">${empty ? 'Composer' : 'Ajouter à la suite'}</button></div>`, true);
+      A.renderStrip(el.querySelector('#alPrev'), prev, 140, A.prevImg); el.querySelector('#alPrev').style.width = (prev.w * prev.n * 140 / prev.h) + 'px';
+      el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { style = b.dataset.st; seed = 0; draw_() });
+      el.querySelector('#alMix').onclick = () => { seed++; draw_() };
+      el.querySelector('#alPlain').onclick = () => { A.closeModal(); placePhotos(ids) };
+      el.querySelector('#alOk').onclick = () => {
+        A.closeModal(); const d = E.doc;
+        if (empty) { d.objs = d.objs.filter(o => o.t !== 'img'); d.objs.unshift(...res.objs); d.n = Math.max(res.n, 1) }
+        else { const off = d.n * d.w; res.objs.forEach(o => o.x += off); d.objs.push(...res.objs); d.n = Math.min(20, d.n + res.n) }
+        if (style !== 'pano' && lum(d.bg.c1) < 60 && empty) d.bg = { ...d.bg, type: 'solid', c1: style === 'polaroid' ? '#F3EFE8' : '#FFFFFF' };
+        E.sel = null; commit(); fit(); refreshAll(); renderThumbs();
+      };
+    };
+    draw_();
+  }
+  function delObj() { const o = selObj(); if (!o) return; E.doc.objs = E.doc.objs.filter(x => x !== o); E.sel = null; E.crop = false; commit(); refreshAll() }
+  function dupObj() { const o = selObj(); if (!o) return; add({ ...clone(o), id: uid(), x: o.x + 40, y: o.y + 40, lk: false }) }
+  function layer(dir) { const a = E.doc.objs, o = selObj(), i = a.indexOf(o); a.splice(i, 1); const j = dir === 'top' ? a.length : dir === 'bottom' ? 0 : clamp(i + dir, 0, a.length); a.splice(j, 0, o); commit(); refreshAll() }
+
+  /* ---------- styles de texte de marque ---------- */
+  const STYLE_KEYS = ['ff', 'fw', 'col', 'lh', 'ls', 'up', 'it', 'sh', 'hl', 'al'];
+  function applyStyle(o, st) { STYLE_KEYS.forEach(k => { if (st[k] !== undefined) o[k] = st[k] }); if (st.fsr) o.fs = Math.round(st.fsr * E.doc.w) }
+  async function saveStyle() {
+    const o = selObj(); if (!o || o.t !== 'text') return;
+    const name = await A.askText('Nom du style', o.fs > E.doc.w * .07 ? 'Titre' : o.fs > E.doc.w * .045 ? 'Sous-titre' : 'Texte'); if (!name) return;
+    const sp = clone(A.space()); sp.styles = sp.styles || [];
+    const st = { id: uid(), name, fsr: +(o.fs / E.doc.w).toFixed(4) }; STYLE_KEYS.forEach(k => { if (o[k] !== undefined) st[k] = o[k] });
+    sp.styles.push(st); await A.saveSpace(sp); A.toast(`Style « ${name} » ajouté à l’espace ${sp.name}.`); renderInsp();
+  }
+
+  /* ---------- outils ---------- */
+  $('.tools').onclick = e => {
+    const b = e.target.closest('[data-tool]'); if (!b || !E.doc) return; const t = b.dataset.tool;
+    if (t === 'photo') A.openLibrary(addPhotos);
+    if (t === 'text') { const st = A.space().styles || []; A.pop(b, [...(st.length ? [{ head: 'Styles de ' + A.space().name }, ...st.map(s => ({ html: `<span style="font:${s.fw} 15px '${esc(s.ff)}'">${esc(s.name)}</span>`, fn: () => addText(null, s) })), '-'] : []), { html: '<b style="font:800 18px Geist">Titre</b>', fn: () => addText('title') }, { html: '<b style="font:600 15px Geist">Sous-titre</b>', fn: () => addText('sub') }, { label: 'Paragraphe', fn: () => addText('body') }], 'right') }
+    if (t === 'shape') A.pop(b, [{ label: 'Rectangle', fn: () => addShape('rect') }, { label: 'Rectangle arrondi', fn: () => addShape('round') }, { label: 'Cercle', fn: () => addShape('circle') }, { label: 'Ligne', fn: () => addShape('line') }, { label: 'Bandeau qui traverse les slides', fn: () => addShape('band') }], 'right');
+    if (t === 'bg') { E.sel = null; E.crop = false; E.panel = E.panel === 'doc' ? null : 'doc'; refreshAll() }
+    if (t === 'layers') { E.panel = E.panel === 'layers' ? (E.sel ? 'props' : null) : 'layers'; refreshAll() }
+  };
+
+  /* ---------- inspecteur ---------- */
+  const palette = () => [...new Set([...(A.space().pal || []), ...A.BASECOLS])];
+  const colorF = (lbl, k, v) => `<div class="sec"><span class="lab">${lbl}</span><div class="sw">${palette().map(c => `<button style="background:${esc(c)}" data-sw="${k}" data-c="${esc(c)}" class="${String(v).toUpperCase() === c.toUpperCase() ? 'on' : ''}" aria-label="Couleur ${esc(c)}"></button>`).join('')}<input type="color" data-k="${k}" value="${esc(v && v.length === 7 ? v : '#ffffff')}" aria-label="Autre couleur"></div></div>`;
+  const rangeF = (lbl, k, min, max, step, v, unit = '') => `<label class="sec"><span class="lab">${lbl}<b data-out="${k}" data-unit="${unit}">${Math.round(v * 100) / 100}${unit}</b></span><input type="range" data-k="${k}" data-num min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
+  const tog = (lbl, k, v) => `<label class="tg">${lbl}<input type="checkbox" data-k="${k}" ${v ? 'checked' : ''}><i></i></label>`;
+  const closeBtn = '<button class="btn icon ghost" data-a="close" aria-label="Fermer"><svg class="i sm"><use href="#i-x"/></svg></button>';
+  const nameOf = o => o.t === 'text' ? (String(o.text).split('\n')[0].slice(0, 28) || 'Texte') : o.t === 'img' ? (o.mid ? (A.mediaById(o.mid)?.name || 'Photo') : 'Cadre photo vide') : o.k === 'ellipse' ? 'Cercle' : 'Forme';
+  const typeOf = o => o.t === 'text' ? 'Texte' : o.t === 'img' ? 'Photo' : 'Forme';
+  function renderInsp() {
+    const el = $('#insp'), d = E.doc; if (!d) return;
+    const o = selObj(), panel = E.panel === 'layers' ? 'layers' : o ? 'props' : E.panel === 'doc' ? 'doc' : null;
+    el.classList.toggle('open', !!panel);
+    if (!panel) { el.innerHTML = ''; return }
+    if (panel === 'layers') { renderLayers(el); return }
+    if (panel === 'doc') {
+      el.innerHTML = `<h3>Carrousel <span class="acts">${closeBtn}</span></h3>
+        <div class="sec"><span class="lab">Format</span><b style="font-weight:500">${d.w} × ${d.h} · ${esc(d.fmt)} · ${d.n} slides</b></div>
+        <div class="sec"><span class="lab">Fond, continu sur toutes les slides</span><div class="seg small"><button data-bgt="solid" class="${d.bg.type !== 'lin' ? 'on' : ''}">Uni</button><button data-bgt="lin" class="${d.bg.type === 'lin' ? 'on' : ''}">Dégradé</button></div></div>
+        ${colorF(d.bg.type === 'lin' ? 'Couleur de départ' : 'Couleur', 'bg.c1', d.bg.c1)}
+        ${d.bg.type === 'lin' ? colorF('Couleur d’arrivée', 'bg.c2', d.bg.c2) + rangeF('Angle', 'bg.a', 0, 360, 1, d.bg.a || 0, '°') : ''}
+        <p class="hint">Astuce : place une photo, un texte ou un bandeau à cheval sur deux slides. C’est ce qui crée l’effet panoramique.</p>`;
+      return;
+    }
+    const head = `<h3>${typeOf(o)} <span class="acts"><button class="btn icon ghost" data-a="dup" aria-label="Dupliquer"><svg class="i sm"><use href="#i-copy"/></svg></button><button class="btn icon ghost" data-a="lock" aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button><button class="btn icon ghost danger" data-a="del" aria-label="Supprimer"><svg class="i sm"><use href="#i-trash"/></svg></button>${closeBtn}</span></h3>`;
+    const common = `<hr>${rangeF('Opacité', 'op', 0, 1, .01, o.op ?? 1)}${rangeF('Rotation', 'r', -180, 180, 1, o.r || 0, '°')}
+      <div class="sec"><span class="lab">Ordre</span><div class="chips"><button class="chip" data-a="front">Premier plan</button><button class="chip" data-a="up">Avancer</button><button class="chip" data-a="down">Reculer</button><button class="chip" data-a="back">Arrière-plan</button></div></div>`;
+    let body = '';
+    if (o.t === 'img') {
+      const adj = o.adj || {};
+      body = `<div class="chips"><button class="chip" data-a="pick"><svg class="i sm"><use href="#i-image"/></svg>${o.mid ? 'Remplacer' : 'Choisir une photo'}</button>${o.mid ? `<button class="chip ${E.crop ? 'on' : ''}" data-a="crop"><svg class="i sm"><use href="#i-crop"/></svg>Recadrer</button><button class="chip" data-a="fill">Remplir la slide</button><button class="chip" data-a="span">Sur 2 slides</button>` : ''}</div>
+        ${o.mid ? rangeF('Zoom dans le cadre', 'z', 1, 4, .01, o.z || 1, '×') : ''}
+        ${o.mid ? `<div class="sec"><span class="lab">Filtres</span><div class="filters" id="filters">${A.FILTERS.map(([k, l]) => `<button data-flt="${k}" class="${(adj.f || 'none') === k ? 'on' : ''}"><canvas width="72" height="72" data-fc="${k}"></canvas>${l}</button>`).join('')}</div></div>
+        <div class="sec"><span class="lab">Réglages <button class="link" data-a="resetadj" style="padding:0;font-size:12px">Réinitialiser</button></span></div>
+        ${rangeF('Luminosité', 'adj.b', -100, 100, 1, adj.b || 0)}${rangeF('Contraste', 'adj.c', -100, 100, 1, adj.c || 0)}${rangeF('Saturation', 'adj.s', -100, 100, 1, adj.s || 0)}${rangeF('Chaleur', 'adj.w', -100, 100, 1, adj.w || 0)}${rangeF('Hautes lumières', 'adj.h', -100, 100, 1, adj.h || 0)}${rangeF('Vignette', 'adj.v', 0, 100, 1, adj.v || 0)}` : ''}
+        <hr><div class="sec"><span class="lab">Forme du cadre</span><div class="seg small"><button data-mask="rect" class="${!o.mask || o.mask === 'rect' ? 'on' : ''}">Rectangle</button><button data-mask="circle" class="${o.mask === 'circle' ? 'on' : ''}">Cercle</button><button data-mask="arch" class="${o.mask === 'arch' ? 'on' : ''}">Arche</button></div></div>
+        ${!o.mask || o.mask === 'rect' ? rangeF('Arrondi des coins', 'rad', 0, 50, 1, o.rad || 0, '%') : ''}
+        ${rangeF('Bordure', 'bw', 0, 80, 1, o.bw || 0, ' px')}${o.bw > 0 ? colorF('Couleur de la bordure', 'bc', o.bc || '#FFFFFF') : ''}
+        ${tog('Ombre portée', 'bsh', o.bsh)}${tog('Retourner horizontalement', 'fx', o.fx)}`;
+    }
+    if (o.t === 'shape') body = `<div class="sec"><span class="lab">Forme</span><div class="seg small"><button data-sk="rect" class="${o.k !== 'ellipse' ? 'on' : ''}">Rectangle</button><button data-sk="ellipse" class="${o.k === 'ellipse' ? 'on' : ''}">Ellipse</button></div></div>${colorF('Remplissage', 'fill', o.fill)}${tog('Dégradé', 'gradOn', !!o.fill2)}${o.fill2 ? colorF('Couleur d’arrivée', 'fill2', o.fill2) : ''}${o.k !== 'ellipse' ? rangeF('Arrondi', 'rad', 0, 50, 1, o.rad || 0, '%') : ''}${rangeF('Contour', 'sw', 0, 60, 1, o.sw || 0, ' px')}${o.sw > 0 ? colorF('Couleur du contour', 'stroke', o.stroke) : ''}`;
+    if (o.t === 'text') {
+      const st = A.space().styles || [];
+      body = `<label class="sec"><span class="lab">Texte</span><textarea id="txt" data-k="text">${esc(o.text)}</textarea></label>
+        <div class="sec"><span class="lab">Styles de ${esc(A.space().name)}</span><div class="chips">${st.map((s, i) => `<button class="chip" data-st="${i}" style="font-family:'${esc(s.ff)}';font-weight:${s.fw}">${esc(s.name)}</button>`).join('')}<button class="chip add" data-a="savestyle">+ Enregistrer comme style</button></div></div>
+        <div class="r2"><label class="sec"><span class="lab">Police</span><select data-k="ff">${A.FONTS.map(f => `<option ${f === o.ff ? 'selected' : ''} style="font-family:'${f}'">${f}</option>`).join('')}</select></label>
+        <label class="sec"><span class="lab">Graisse</span><select data-k="fw" data-num>${A.WEIGHTS.map(([w, l]) => `<option value="${w}" ${w == o.fw ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+        ${rangeF('Taille', 'fs', 12, Math.round(d.w * .35), 1, o.fs, ' px')}
+        <div class="sec"><span class="lab">Alignement</span><div class="seg small">${[['left', 'l'], ['center', 'c'], ['right', 'r']].map(([a, i]) => `<button data-al="${a}" class="${(o.al || 'left') === a ? 'on' : ''}" aria-label="${a}"><svg class="i sm"><use href="#i-align-${i}"/></svg></button>`).join('')}</div></div>
+        ${colorF('Couleur', 'col', o.col)}
+        ${rangeF('Interligne', 'lh', .8, 2, .01, o.lh || 1.15)}${rangeF('Espacement des lettres', 'ls', -10, 30, .5, o.ls || 0)}
+        ${tog('Majuscules', 'up', o.up)}${tog('Italique', 'it', o.it)}${tog('Ombre portée', 'sh', o.sh)}${tog('Surlignage', 'hlOn', !!o.hl)}
+        ${o.hl ? colorF('Couleur du surlignage', 'hl', o.hl) : ''}`;
+    }
+    el.innerHTML = head + body + common;
+    if (o.t === 'img' && o.mid) drawFilterThumbs(o);
+  }
+  A.renderInsp = renderInsp;
+  function drawFilterThumbs(o) {
+    const im = A.prevImg(o.mid); if (!im) return;
+    const base = document.createElement('canvas'), s = 72 / Math.min(im.width, im.height); base.width = base.height = 72;
+    base.getContext('2d').drawImage(im, (72 - im.width * s) / 2, (72 - im.height * s) / 2, im.width * s, im.height * s);
+    $$('[data-fc]').forEach(c => c.getContext('2d').drawImage(A.applyAdj(base, { f: c.dataset.fc }), 0, 0));
+  }
+  function setProp(k, v) {
+    const d = E.doc; if (k.startsWith('bg.')) { d.bg[k.slice(3)] = v; return }
+    const o = selObj(); if (!o) return;
+    if (k.startsWith('adj.')) { o.adj = { ...(o.adj || {}), [k.slice(4)]: v }; return }
+    if (k === 'hlOn') { o.hl = v ? (o.hl || '#2F5BFF') : ''; return }
+    if (k === 'gradOn') { o.fill2 = v ? (o.fill2 || '#FF8A5B') : ''; return }
+    o[k] = v;
+  }
+  const insp = $('#insp');
+  insp.addEventListener('input', e => {
+    const t = e.target, k = t.dataset.k; if (!k) return;
+    let v = t.type === 'checkbox' ? t.checked : t.value; if (t.hasAttribute('data-num')) v = +v; setProp(k, v);
+    const out = insp.querySelector(`[data-out="${k}"]`); if (out) out.textContent = Math.round(v * 100) / 100 + (out.dataset.unit || '');
+    draw();
+  });
+  insp.addEventListener('change', e => { const t = e.target; if (!t.dataset.k) return; commit(); if (t.type === 'checkbox' || t.tagName === 'SELECT' || t.type === 'color') renderInsp() });
+  insp.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; const o = selObj(), d = E.doc;
+    if (b.dataset.sw) { setProp(b.dataset.sw, b.dataset.c); commit(); renderInsp(); draw(); return }
+    if (b.dataset.bgt) { d.bg.type = b.dataset.bgt; commit(); renderInsp(); draw(); return }
+    if (b.dataset.sk) { o.k = b.dataset.sk; commit(); renderInsp(); draw(); return }
+    if (b.dataset.al) { o.al = b.dataset.al; commit(); renderInsp(); draw(); return }
+    if (b.dataset.mask) { o.mask = b.dataset.mask; if (o.mask === 'circle') { const s = Math.min(o.w, o.h); o.x += (o.w - s) / 2; o.y += (o.h - s) / 2; o.w = o.h = s } commit(); renderInsp(); draw(); return }
+    if (b.dataset.flt) { o.adj = { ...(o.adj || {}), f: b.dataset.flt }; commit(); renderInsp(); draw(); return }
+    if (b.dataset.st != null) { applyStyle(o, A.space().styles[+b.dataset.st]); commit(); renderInsp(); draw(); return }
+    const a = b.dataset.a; if (!a) return;
+    if (a === 'close') { E.crop = false; if (E.panel === 'layers' || E.panel === 'doc') E.panel = null; select(null); return }
+    if (a === 'del') delObj(); if (a === 'dup') dupObj(); if (a === 'front') layer('top'); if (a === 'back') layer('bottom'); if (a === 'up') layer(1); if (a === 'down') layer(-1);
+    if (a === 'lock') { o.lk = !o.lk; commit(); refreshAll() }
+    if (a === 'savestyle') saveStyle();
+    if (a === 'crop') E.crop ? endCrop() : startCrop();
+    if (a === 'resetadj') { o.adj = {}; commit(); renderInsp(); draw() }
+    if (a === 'pick') A.openLibrary(ids => { if (ids[0]) { o.mid = ids[0]; o.ox = 0; o.oy = 0; o.z = 1; commit(); refreshAll() } }, { multi: false });
+    if (a === 'fill' || a === 'span') { const s = slideOf(o), n = a === 'span' ? Math.min(2, d.n - s) : 1; o.r = 0; o.x = s * d.w; o.y = 0; o.w = d.w * n; o.h = d.h; o.mask = 'rect'; o.rad = 0; o.bw = 0; commit(); refreshAll() }
+  });
+  function focusText() { E.panel = 'props'; renderInsp(); setTimeout(() => { const t = $('#txt'); if (t) { t.focus(); t.select() } }, 60) }
+
+  /* ---------- panneau des calques ---------- */
+  function renderLayers(el) {
+    const d = E.doc, list = d.objs.slice().reverse();
+    el.innerHTML = `<h3>Calques <span class="acts">${closeBtn}</span></h3>
+      <p class="hint" style="margin:0">Du premier plan (en haut) à l’arrière-plan. Fais glisser ⋮⋮ pour changer l’ordre. Astuce : Alt + clic sur la toile sélectionne l’élément du dessous.</p>
+      <div class="layers" id="lyr">${list.map(o => `<div class="layer ${o.id === E.sel ? 'on' : ''} ${o.hid ? 'hid' : ''}" data-id="${esc(o.id)}"><span class="grip" data-grip><svg class="i sm"><use href="#i-grip"/></svg></span><span class="thumb">${o.t === 'img' && o.mid ? `<img alt="" src="${esc(A.mediaById(o.mid)?.thumb || '')}" style="width:100%;height:100%;object-fit:cover">` : o.t === 'text' ? '<svg class="i sm"><use href="#i-text"/></svg>' : `<span style="width:16px;height:16px;border-radius:${o.k === 'ellipse' ? '50%' : '4px'};background:${esc(o.fill || '#ccc')}"></span>`}</span><span class="nm">${esc(nameOf(o))}<small>${typeOf(o)} · slide ${slideOf(o) + 1}</small></span><button class="btn icon ghost" data-lhid aria-label="${o.hid ? 'Afficher' : 'Masquer'}"><svg class="i sm"><use href="#i-${o.hid ? 'eye-off' : 'eye'}"/></svg></button><button class="btn icon ghost" data-llk aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button></div>`).join('') || '<p class="hint">La toile est vide.</p>'}</div>`;
+    el.querySelector('[data-a="close"]').onclick = () => { E.panel = E.sel ? 'props' : null; refreshAll() };
+    const lyr = el.querySelector('#lyr');
+    lyr.onclick = e => {
+      const row = e.target.closest('.layer'); if (!row) return; const o = d.objs.find(x => x.id === row.dataset.id);
+      if (e.target.closest('[data-lhid]')) { o.hid = !o.hid; if (o.hid && E.sel === o.id) E.sel = null; commit(); refreshAll(); return }
+      if (e.target.closest('[data-llk]')) { o.lk = !o.lk; commit(); refreshAll(); return }
+      if (e.target.closest('[data-grip]')) return;
+      E.sel = o.id; E.crop = false; if (E.view === 'slide') goSlide(slideOf(o)); refreshAll();
+    };
+    let drag = null;
+    lyr.onpointerdown = e => {
+      const g = e.target.closest('[data-grip]'); if (!g) return; e.preventDefault();
+      const row = g.closest('.layer'); drag = { id: row.dataset.id, row }; row.classList.add('drag'); lyr.setPointerCapture(e.pointerId);
+    };
+    lyr.onpointermove = e => {
+      if (!drag) return; const rows = [...lyr.querySelectorAll('.layer')], over = rows.find(r => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom });
+      if (over && over !== drag.row) { const b = over.getBoundingClientRect(); lyr.insertBefore(drag.row, e.clientY < b.top + b.height / 2 ? over : over.nextSibling) }
+    };
+    lyr.onpointerup = () => {
+      if (!drag) return; drag.row.classList.remove('drag');
+      const ids = [...lyr.querySelectorAll('.layer')].map(r => r.dataset.id).reverse(); const m = new Map(d.objs.map(o => [o.id, o]));
+      const nw = ids.map(i => m.get(i)).filter(Boolean); if (nw.length === d.objs.length) { d.objs = nw; commit(); draw() } drag = null;
+    };
+  }
+
+  /* ---------- barre des slides ---------- */
+  let thumbT;
+  const thumbsLater = () => { clearTimeout(thumbT); thumbT = setTimeout(renderThumbs, 350) };
+  function renderThumbs() {
+    const d = E.doc; if (!d) return; const h = A.isMobile() ? 46 : 58;
+    $$('.sthumb canvas').forEach((c, i) => { if (i >= d.n) return; const s = A.renderSlide(d, i, (h * 2) / d.h, A.prevImg); c.width = s.width; c.height = s.height; c.getContext('2d').drawImage(s, 0, 0) });
+  }
+  function renderSlides() {
+    const d = E.doc; if (!d) return; const bar = $('#slidebar');
+    const sameCount = bar.querySelectorAll('.sthumb').length === d.n;
+    if (!sameCount) {
+      bar.innerHTML = `<div class="strip">${Array.from({ length: d.n }, (_, i) => `<button class="sthumb" data-s="${i}" aria-label="Slide ${i + 1}"><canvas></canvas><span>${i + 1}</span></button>`).join('')}</div><button class="sadd" data-sa="add" aria-label="Ajouter une slide" ${d.n >= 20 ? 'disabled' : ''}>+</button><span class="vsep hide-sm"></span><div class="zoom"><button class="btn icon ghost sm" id="zOut" aria-label="Dézoomer">−</button><span id="zLbl"></span><button class="btn icon ghost sm" id="zIn" aria-label="Zoomer">+</button><button class="btn ghost sm" id="zFit">Ajuster</button></div>`;
+      $('#zIn').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1.25);
+      $('#zOut').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, .8);
+      $('#zFit').onclick = () => fit(true);
+      renderThumbs(); updZoom();
+    }
+    bar.querySelectorAll('.sthumb').forEach((b, i) => b.classList.toggle('on', i === E.cur));
+  }
+  A.renderSlides = renderSlides;
+  $('#slidebar').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || !E.doc) return;
+    if (b.dataset.s != null) { const i = +b.dataset.s; if (i === E.cur) { slideMenu(b, i); return } goSlide(i); return }
+    if (b.dataset.sa === 'add') { E.doc.n++; commit(); renderSlides(); goSlide(E.doc.n - 1) }
+  });
+  $('#slidebar').addEventListener('contextmenu', e => { const b = e.target.closest('[data-s]'); if (b) { e.preventDefault(); slideMenu(b, +b.dataset.s) } });
+  function slideMenu(anchor, i) {
+    const d = E.doc;
+    A.pop(anchor, [{ head: `Slide ${i + 1}` },
+      { label: 'Déplacer vers la gauche', fn: () => moveSlide(i, -1) }, { label: 'Déplacer vers la droite', fn: () => moveSlide(i, 1) },
+      { label: 'Dupliquer', fn: () => dupSlide(i) }, '-',
+      { label: 'Supprimer la slide', danger: 1, fn: () => delSlide(i) }].filter(it => !(it.label === 'Déplacer vers la gauche' && i === 0) && !(it.label === 'Déplacer vers la droite' && i === d.n - 1) && !(it.label === 'Supprimer la slide' && d.n <= 1) && !(it.label === 'Dupliquer' && d.n >= 20)));
+  }
+  function moveSlide(i, dir) { const d = E.doc, w = d.w, j = i + dir; for (const o of d.objs) { const s = slideOf(o); if (s === i) o.x += dir * w; else if (s === j) o.x -= dir * w } E.cur = j; commit(); renderSlides(); goSlide(j, false); renderThumbs() }
+  function dupSlide(i) { const d = E.doc, w = d.w, src = d.objs.filter(o => slideOf(o) === i); for (const o of d.objs) if (slideOf(o) > i) o.x += w; d.objs.push(...src.map(o => ({ ...clone(o), id: uid(), x: o.x + w }))); d.n++; commit(); renderSlides(); goSlide(i + 1) }
+  async function delSlide(i) {
+    if (!await A.ask(`Supprimer la slide ${i + 1} ?`, 'Les éléments centrés sur cette slide seront supprimés. Tu peux annuler ensuite avec ↶.', 'Supprimer', 1)) return;
+    const d = E.doc, w = d.w; d.objs = d.objs.filter(o => slideOf(o) !== i); for (const o of d.objs) if (slideOf(o) > i) o.x -= w; d.n--;
+    if (!selObj()) E.sel = null; commit(); renderSlides(); goSlide(Math.min(i, d.n - 1), false); refreshAll();
+  }
+
+  A.on('space', () => { if (E.doc) renderInsp() });
+  addEventListener('pagehide', () => { if (E.dirty) save() });
+  addEventListener('resize', () => { if (E.doc) { renderInsp(); renderSlides() } });
+})(window.A);

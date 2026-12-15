@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Atelier</title>
+<meta name="description" content="Atelier : studio de création de carrousels panoramiques.">
+<meta name="theme-color" content="#F5F5F7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Atelier">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter+Tight:wght@400;600;700;800&family=Inter:wght@400;500;600;700&family=Montserrat:wght@400;600;800&family=Playfair+Display:wght@400;700;800&family=DM+Serif+Display&family=Bebas+Neue&family=Space+Grotesk:wght@400;600;700&family=Caveat:wght@400;700&family=Fraunces:wght@400;600;800&family=Syne:wght@600;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<div id="boot" class="boot"><div class="boot-in"><span class="logo-mark lg"></span><span class="spin"></span></div></div>
+
+<!-- Connexion -->
+<main id="auth" class="auth" hidden>
+  <div class="auth-card">
+    <div class="brand"><span class="logo-mark"></span>Atelier</div>
+    <h1 id="authTitle">Bon retour</h1>
+    <p class="muted" id="authSub">Connecte-toi pour retrouver tes carrousels sur tous tes appareils.</p>
+    <form id="authForm" class="auth-form">
+      <label class="field"><span>E-mail</span><input id="authEmail" type="email" autocomplete="email" required></label>
+      <label class="field" id="pwdWrap"><span>Mot de passe</span><input id="authPwd" type="password" autocomplete="current-password" minlength="8" required></label>
+      <button class="btn primary big" id="authGo" type="submit">Se connecter</button>
+    </form>
+    <p class="auth-msg" id="authMsg" hidden></p>
+    <div class="auth-links">
+      <button class="link" id="authSwitch" type="button">Créer un compte</button>
+      <button class="link" id="authForgot" type="button">Mot de passe oublié</button>
+    </div>
+  </div>
+</main>
+
+<!-- Accueil -->
+<main id="home" class="home" hidden>
+  <header class="topbar float">
+    <div class="brand"><span class="logo-mark"></span>Atelier</div>
+    <span class="vsep"></span>
+    <button class="btn ghost" id="spaceBtn"><span class="dot" id="spaceDot"></span><span id="spaceName">Perso</span><svg class="i sm"><use href="#i-chevron-down"/></svg></button>
+    <nav class="seg modules" aria-label="Modules">
+      <button class="on">Carrousels</button>
+      <button disabled>Graphisme <em>Bientôt</em></button>
+      <button disabled>Vidéo <em>Bientôt</em></button>
+    </nav>
+    <label class="search"><svg class="i sm"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Rechercher"></label>
+    <button class="btn icon ghost" id="libBtn" aria-label="Bibliothèque"><svg class="i"><use href="#i-image"/></svg></button>
+    <button class="avatar" id="meBtn" aria-label="Mon compte">·</button>
+  </header>
+
+  <section class="hero">
+    <div class="hero-head">
+      <div>
+        <p class="eyebrow">Nouveau carrousel</p>
+        <h1>Une seule toile, autant de slides<br class="hide-sm"> que ton histoire en demande.</h1>
+      </div>
+      <div class="newbar float">
+        <span class="lbl">Format</span>
+        <div class="seg" id="fmtSeg"></div>
+        <span class="vsep"></span>
+        <span class="lbl">Slides</span>
+        <div class="stepper"><button class="btn icon soft" id="nMinus" aria-label="Moins">−</button><b id="nVal">3</b><button class="btn icon soft" id="nPlus" aria-label="Plus">+</button></div>
+        <button class="btn primary" id="createBtn">Créer le carrousel<svg class="i sm"><use href="#i-arrow"/></svg></button>
+      </div>
+    </div>
+    <div class="tpls" id="tpls"></div>
+  </section>
+
+  <section class="recents">
+    <div class="sechead">
+      <h2 id="projTitle">Récents</h2>
+      <div class="seg small"><button data-tab="all" class="on">Projets</button><button data-tab="trash">Corbeille</button></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <nav class="mobnav float" aria-label="Navigation">
+    <button class="on" id="mnProjects"><svg class="i"><use href="#i-grid"/></svg>Projets</button>
+    <button class="plus" id="mnNew" aria-label="Nouveau carrousel"><svg class="i"><use href="#i-plus"/></svg></button>
+    <button id="mnLib"><svg class="i"><use href="#i-image"/></svg>Photos</button>
+  </nav>
+</main>
+
+<!-- Éditeur -->
+<section id="ed" class="ed" hidden>
+  <div class="stage dots" id="stage"><canvas id="cv"></canvas>
+    <button class="slidenav prev" id="snPrev" aria-label="Slide précédente"><svg class="i"><use href="#i-chevron-left"/></svg></button>
+    <button class="slidenav next" id="snNext" aria-label="Slide suivante"><svg class="i"><use href="#i-chevron-right"/></svg></button>
+    <div class="croptip float" id="cropTip" hidden>Fais glisser la photo pour choisir la partie visible <button class="btn primary sm" id="cropDone">Terminé</button></div>
+  </div>
+
+  <div class="edtl float">
+    <button class="btn icon ghost" id="backBtn" aria-label="Retour aux projets"><svg class="i"><use href="#i-chevron-left"/></svg></button>
+    <input id="pname" aria-label="Nom du projet">
+    <span id="status" class="status"><i></i><span>Enregistré</span></span>
+  </div>
+
+  <div class="edtr float">
+    <button class="btn icon ghost" id="undoBtn" aria-label="Annuler"><svg class="i"><use href="#i-undo"/></svg></button>
+    <button class="btn icon ghost" id="redoBtn" aria-label="Rétablir"><svg class="i"><use href="#i-redo"/></svg></button>
+    <span class="vsep"></span>
+    <div class="seg small viewseg" id="viewSeg"><button data-v="canvas">Toile</button><button data-v="slide">Slide</button></div>
+    <button class="btn icon ghost" id="verBtn" aria-label="Versions"><svg class="i"><use href="#i-history"/></svg></button>
+    <button class="btn soft hide-sm" id="prevBtn"><svg class="i"><use href="#i-eye"/></svg>Aperçu</button>
+    <button class="btn primary" id="expBtn"><span class="hide-sm">Exporter</span><svg class="i sm show-sm"><use href="#i-share"/></svg></button>
+  </div>
+
+  <nav class="tools float" aria-label="Outils">
+    <button data-tool="photo" aria-label="Photos"><svg class="i"><use href="#i-image"/></svg><span>Photos</span></button>
+    <button data-tool="text" aria-label="Texte"><svg class="i"><use href="#i-text"/></svg><span>Texte</span></button>
+    <button data-tool="shape" aria-label="Formes"><svg class="i"><use href="#i-shapes"/></svg><span>Formes</span></button>
+    <button data-tool="bg" aria-label="Fond"><svg class="i"><use href="#i-palette"/></svg><span>Fond</span></button>
+    <button data-tool="layers" aria-label="Calques"><svg class="i"><use href="#i-layers"/></svg><span>Calques</span></button>
+  </nav>
+
+  <aside class="insp float" id="insp" aria-label="Propriétés"></aside>
+
+  <div class="slidebar float" id="slidebar"></div>
+</section>
+
+<div id="modal" class="modal" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.8"/><path d="m21 15-5-5L5 21"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3m0 0-4 4m4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></symbol>
+    <symbol id="i-shapes" viewBox="0 0 24 24"><rect x="3" y="12" width="9" height="9" rx="1.5"/><circle cx="16.5" cy="7.5" r="4.5"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2s-1-1.6-1-2.6 1-1.9 2-1.9h2.3A3.7 3.7 0 0 0 21 11c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5zM2 16l10 5 10-5M2 12l10 5 10-5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 8V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 24 24"><path d="m15 4 1.5 3L20 8.5 16.5 10 15 13l-1.5-3L10 8.5 13.5 7zM3 21l9-9"/></symbol>
+    <symbol id="i-align-l" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></symbol>
+    <symbol id="i-align-c" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M5.5 18h13"/></symbol>
+    <symbol id="i-align-r" viewBox="0 0 24 24"><path d="M4 6h16M10 12h10M7 18h13"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+    <symbol id="i-insta" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
+  </defs>
+</svg>
+
+<script src="vendor/supabase.js"></script>
+<script src="js/core.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
