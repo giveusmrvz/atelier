@@ -169,7 +169,7 @@
   const kindOf = p => p.kind === 'design' ? 'design' : 'carousel';
   const tplsOf = m => A.TPLS.filter(t => t[3] === m);
   A.renderHome = (anim) => {
-    A.renderTop();
+    A.renderTop(); A.showInstallCard();
     const des = S.kind === 'design';
     A.setSeg($('.modules'), b => b.dataset.mod === (des ? 'graphisme' : 'carrousel'));
     $('#modeSeg').hidden = des; if (!des) A.setSeg($('#modeSeg'), b => b.dataset.m === S.mode);
@@ -196,8 +196,23 @@
   };
   $('#contCard').onclick = e => { const id = e.currentTarget.dataset.open; if (id) location.hash = 'p-' + id };
   $('#modeSeg').onclick = e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m || m === S.mode) return; S.mode = m; A.LS.set('atelier.mode', m); A.renderHome(); A.stagger($('#tpls')) };
-  $('.modules').onclick = e => { const k = e.target.closest('[data-mod]:not(.soon)')?.dataset.mod; if (k) { const nk = k === 'graphisme' ? 'design' : 'carousel'; if (nk !== S.kind) { S.kind = nk; A.LS.set('atelier.kind', nk); A.go(() => A.renderHome(true)) } return }
+  $('.modules').onclick = e => { const k = e.target.closest('[data-mod]:not(.soon)')?.dataset.mod; if (k) { const nk = k === 'graphisme' ? 'design' : 'carousel'; if (nk !== S.kind) swapKind(nk); return }
     const b = e.target.closest('.soon'); if (b) { A.toast(b.textContent + ' arrive bientôt.'); b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 260 }) } };
+  let fontT; A.on('font', () => { clearTimeout(fontT); fontT = setTimeout(() => { if (!$('#home').hidden && !swapping) A.renderHome() }, 400) });
+  /* changement de module : la barre du haut ne bouge pas, seul le contenu glisse */
+  let swapping = false;
+  function swapKind(nk) {
+    if (swapping) return; swapping = true;
+    const dir = nk === 'design' ? 1 : -1, sel = '#home > .cont:not([hidden]), #home > .block';
+    A.setSeg($('.modules'), b => b.dataset.mod === (nk === 'design' ? 'graphisme' : 'carrousel'));
+    const out = [...$$(sel)].map(el => el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-dir * 28}px)` }], { duration: 150, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }));
+    setTimeout(() => {
+      S.kind = nk; A.LS.set('atelier.kind', nk); A.renderHome();
+      out.forEach(a => a.cancel());
+      [...$$(sel)].forEach((el, i) => el.animate([{ opacity: 0, transform: `translateX(${dir * 36}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, delay: i * 50, easing: 'cubic-bezier(.2,.9,.25,1.05)', fill: 'backwards' }));
+      A.stagger($('#tpls')); swapping = false;
+    }, 150);
+  }
   /* création : choisir un modèle ouvre un tiroir (format, nombre de slides) */
   A.newSheet = (tpl) => {
     const tp = A.TPLS.find(t => t[0] === tpl && t[3] === S.mode) || A.TPLS[0];
@@ -280,10 +295,18 @@
   };
   let deferredInstall = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e });
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  A.showInstallCard = () => {
+    const c = $('#installCard'); if (!c) return;
+    c.hidden = standalone() || A.LS.get('atelier.noinstall') === '1' || !/Android|iPhone|iPad/.test(navigator.userAgent);
+  };
+  $('#installGo').onclick = () => A.installHelp();
+  $('#installX').onclick = () => { A.LS.set('atelier.noinstall', '1'); $('#installCard').hidden = true };
+  addEventListener('appinstalled', () => { $('#installCard').hidden = true });
   A.installHelp = async () => {
     if (deferredInstall) { deferredInstall.prompt(); deferredInstall = null; return }
-    const ios = /iPhone|iPad/.test(navigator.userAgent);
-    const s = A.modal(`<h2>Installer l’Atelier</h2><ol class="steps">${ios ? '<li>Ouvre cette page dans <b>Safari</b>.</li><li>Touche le bouton <b>Partager</b>.</li><li>Choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.</li>' : /Android/.test(navigator.userAgent) ? '<li>Ouvre cette page dans <b>Chrome</b>.</li><li>Touche le menu <b>⋮</b> en haut à droite.</li><li>Choisis <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b>.</li>' : '<li>Dans <b>Chrome</b> : clique l’icône d’installation à droite de la barre d’adresse.</li><li>Dans <b>Safari</b> (Mac) : menu <b>Fichier › Ajouter au Dock</b>.</li>'}</ol><div class="row"><button class="btn primary" id="mOk">Compris</button></div>`);
+    const ios = /iPhone|iPad/.test(navigator.userAgent), notSafari = ios && /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+    const s = A.modal(`<h2>Installer l’Atelier</h2><ol class="steps">${ios ? (notSafari ? '<li>Touche le bouton <b>Partager</b> (en haut ou en bas selon ton navigateur).</li>' : '<li>Touche le bouton <b>Partager</b> en bas de Safari (le carré avec une flèche).</li>') + '<li>Fais défiler et choisis <b>Sur l’écran d’accueil</b>.</li><li>Vérifie que <b>Ouvrir comme app web</b> est activé, puis touche <b>Ajouter</b>.</li>' : /Android/.test(navigator.userAgent) ? '<li>Ouvre cette page dans <b>Chrome</b>.</li><li>Touche le menu <b>⋮</b> en haut à droite.</li><li>Choisis <b>Installer l’application</b> ou <b>Ajouter à l’écran d’accueil</b>.</li>' : '<li>Dans <b>Chrome</b> : clique l’icône d’installation à droite de la barre d’adresse.</li><li>Dans <b>Safari</b> (Mac) : menu <b>Fichier › Ajouter au Dock</b>.</li>'}</ol><div class="row"><button class="btn primary" id="mOk">Compris</button></div>`);
     s.querySelector('#mOk').onclick = A.closeModal;
   };
 
@@ -339,7 +362,7 @@
     A.toast(added.length ? `${added.length} photo${added.length > 1 ? 's' : ''} ajoutée${added.length > 1 ? 's' : ''}.` : 'Aucune photo importée.');
     return added;
   };
-  A.usedIn = mid => S.projects.filter(p => !p.del && p.objs.some(o => o.mid === mid));
+  A.usedIn = mid => S.projects.filter(p => !p.del && (p.objs.some(o => o.mid === mid) || p.bg?.mid === mid));
   A.openLibrary = (pick, opts = {}) => {
     let trash = false; const sel = [];
     let first = true;
@@ -375,10 +398,10 @@
 
   /* ---------- images originales pour l'export ---------- */
   A.fullImages = async (d, scale, onP) => {
-    const map = new Map(), ids = [...new Set(d.objs.filter(o => o.t === 'img' && o.mid && !o.hid).map(o => o.mid))]; let i = 0;
+    const map = new Map(), ids = [...new Set([...d.objs.filter(o => o.t === 'img' && o.mid && !o.hid).map(o => o.mid), ...(d.bg?.type === 'img' && d.bg.mid ? [d.bg.mid] : [])])]; let i = 0;
     for (const id of ids) {
       const m = A.mediaById(id); i++; onP?.(i / ids.length); if (!m) continue;
-      let need = 0; for (const o of d.objs) if (o.mid === id) need = Math.max(need, o.w * scale * (o.z || 1) / m.w, o.h * scale * (o.z || 1) / m.h);
+      let need = 0; for (const o of d.objs) if (o.mid === id) need = Math.max(need, o.w * scale * (o.z || 1) / m.w, o.h * scale * (o.z || 1) / m.h); if (d.bg?.mid === id) need = Math.max(need, d.w * (A.isClassic(d) ? 1 : d.n) * scale * (d.bg.z || 1) / m.w, d.h * scale * (d.bg.z || 1) / m.h);
       try { const b = await A.decode(await Store.getBlob(m.path)); map.set(id, A.scaleTo(b, Math.max(b.width, b.height) * Math.min(1, need * 1.05))) } catch (e) { }
     }
     return map;

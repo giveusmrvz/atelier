@@ -69,6 +69,7 @@
   };
   const ADJ = new Map();
   A.ADJ = ADJ;
+  A.adjImg = (mid, img, adj) => adjusted(mid, img, adj);
   const adjusted = (mid, img, adj) => {
     if (!A.hasAdj(adj)) return img;
     const k = mid + '|' + img.width + '|' + A.adjKey(adj);
@@ -114,9 +115,20 @@
   };
 
   /* ---------- fond ---------- */
-  A.paintBg = (c, d, x0 = 0, W) => {
+  A.paintBg = (c, d, x0 = 0, W, get) => {
     const TW = W || d.w * d.n, H = d.h, b = d.bg;
     if (b.type === 'none') return;
+    if (b.type === 'img') {
+      c.fillStyle = b.c1 || '#0F0E0C'; c.fillRect(x0, 0, TW, H);
+      const im = b.mid && get ? get(b.mid) : null;
+      if (im) {
+        const o = { w: TW, h: H, z: b.z || 1, ox: b.ox || 0, oy: b.oy || 0 }, g = A.imgDraw(o, im), src = A.adjImg ? A.adjImg(b.mid, im, b.adj) : im;
+        c.save(); c.beginPath(); c.rect(x0, 0, TW, H); c.clip(); if (b.blur) c.filter = `blur(${b.blur * Math.max(TW, H) / 1000}px)`;
+        c.drawImage(src, x0 + TW / 2 + g.dx, H / 2 + g.dy, g.iw, g.ih); c.restore();
+      }
+      if (b.dim) { c.fillStyle = `rgba(0,0,0,${b.dim / 100})`; c.fillRect(x0, 0, TW, H) }
+      return;
+    }
     if (b.type === 'rad') {
       const g = c.createRadialGradient(x0 + TW * .3, H * .25, 0, x0 + TW * .3, H * .25, Math.hypot(TW, H) * .85); g.addColorStop(0, b.c2); g.addColorStop(1, b.c1); c.fillStyle = g; c.fillRect(x0, 0, TW, H); return;
     }
@@ -226,11 +238,11 @@
   /* classique : chaque slide est indépendante (fond et éléments découpés slide par slide) */
   A.paintDoc = (c, d, get, opt) => {
     const bg = !(opt && opt.nobg);
-    if (!A.isClassic(d)) { if (bg) A.paintBg(c, d); for (const o of d.objs) A.paintObj(c, o, get, opt); if (bg) paintGrain(c, d, 0, d.w * d.n); return }
+    if (!A.isClassic(d)) { if (bg) A.paintBg(c, d, 0, 0, get); for (const o of d.objs) A.paintObj(c, o, get, opt); if (bg) paintGrain(c, d, 0, d.w * d.n); return }
     const only = opt && opt.slide != null ? opt.slide : null;
     for (let i = 0; i < d.n; i++) {
       if (only != null && i !== only) continue;
-      c.save(); c.beginPath(); c.rect(i * d.w, 0, d.w, d.h); c.clip(); if (bg) A.paintBg(c, d, i * d.w, d.w);
+      c.save(); c.beginPath(); c.rect(i * d.w, 0, d.w, d.h); c.clip(); if (bg) A.paintBg(c, d, i * d.w, d.w, get);
       for (const o of d.objs) if (A.slideOf(d, o) === i) A.paintObj(c, o, get, opt);
       if (bg) paintGrain(c, d, i * d.w, d.w);
       c.restore();
@@ -268,6 +280,7 @@
   const P = (x, y, w, h, extra) => ({ id: uid(), t: 'img', x, y, w, h, r: 0, op: 1, rad: 0, mid: null, z: 1, ox: 0, oy: 0, ...extra });
   const R = (x, y, w, h, fill, extra) => ({ id: uid(), t: 'shape', k: 'rect', x, y, w, h, r: 0, op: 1, fill, rad: 0, sw: 0, ...extra });
   A.TPLS = [
+    ['magazine', 'Magazine', 3, 'classic'],
     ['photos', 'Photos', 1, 'classic'],
     ['cadre', 'Photo + légende', 1, 'classic'],
     ['titre', 'Couverture', 2, 'classic'],
@@ -286,6 +299,19 @@
     n = Math.max(n, tp[2]);
     const d = { v: 2, id: uid(), name: name || 'Carrousel sans titre', space: A.S.space, fmt, w, h, n, mode: mode || tp[3], bg: { type: 'solid', c1: '#F7F3EC', c2: '#EEE8FF', a: 0 }, objs: [], at: Date.now(), up: Date.now() };
     const TW = w * n, o = d.objs;
+    if (tpl === 'magazine') {
+      d.bg = { type: 'solid', c1: '#F3EEE6', c2: '#F3EEE6', a: 0 }; d.grain = 35;
+      o.push(T(w * .08, h * .06, w * .84, 'N° 01 — CARNET', w * .026, 400, '#0F0E0C', { ff: 'Space Mono', ls: 6 }));
+      o.push(T(w * .08, h * .12, w * .84, 'Le titre de ton histoire', w * .13, 400, '#0F0E0C', { ff: 'Gloock', lh: .98, ls: -3 }));
+      o.push(P(w * .3, h * .5, w * .62, h * .44, { mask: 'arch' }));
+      o.push(T(w * .08, h * .88, w * .2, '→', w * .08, 400, '#0F0E0C', { ff: 'Gloock' }));
+      for (let i = 1; i < n; i++) {
+        o.push(P(i * w + w * .08, h * .07, w * .84, h * .55, { rad: 2 }));
+        o.push(T(i * w + w * .08, h * .66, w * .3, String(i).padStart(2, '0') + ' / ' + String(n - 1).padStart(2, '0'), w * .026, 400, '#0F0E0C', { ff: 'Space Mono', ls: 4 }));
+        o.push(T(i * w + w * .08, h * .71, w * .84, 'Un sous-titre élégant', w * .07, 400, '#0F0E0C', { ff: 'Gloock', lh: 1.02 }));
+        o.push(T(i * w + w * .08, h * .82, w * .84, 'Deux phrases pour raconter ce moment, simplement.', w * .036, 400, '#3A3631', { ff: 'Geist', lh: 1.35 }));
+      }
+    }
     if (tpl === 'photos') { d.bg = { type: 'solid', c1: '#17150F', c2: '#17150F', a: 0 }; for (let i = 0; i < n; i++) o.push(P(i * w, 0, w, h)) }
     if (tpl === 'cadre') {
       for (let i = 0; i < n; i++) { o.push(P(i * w + w * .08, w * .08, w * .84, h - w * .08 - w * .26, { rad: 2 })); o.push(T(i * w + w * .08, h - w * .14, w * .84, i ? 'Ta légende' : 'Ton titre', w * .05, 400, '#0F0E0C', { ff: 'Gloock' })) }
@@ -347,12 +373,66 @@
 
   /* ---------- graphisme : formats et modèles d'une page ---------- */
   A.DFORMATS = { post: [1080, 1080, 'Post carré', '1:1'], portrait: [1080, 1350, 'Post portrait', '4:5'], story: [1080, 1920, 'Story', '9:16'], a4: [1240, 1754, 'Affiche A4', 'A4'], banner: [1920, 1080, 'Bannière', '16:9'], yt: [1280, 720, 'Miniature YouTube', 'YouTube'] };
-  A.DTPLS = [['d-citation', 'Citation'], ['d-annonce', 'Lancement'], ['d-event', 'Événement'], ['d-promo', 'Promo'], ['d-edito', 'Éditorial'], ['d-vide', 'Vierge']];
+  A.DTPLS = [['d-zine', 'Collage'], ['d-swiss', 'Grille suisse'], ['d-electric', 'Électrique'], ['d-polaroid', 'Polaroïd'], ['d-folk', 'Fait main'], ['d-minimax', 'Grand mot'], ['d-citation', 'Citation'], ['d-annonce', 'Lancement'], ['d-event', 'Événement'], ['d-promo', 'Promo'], ['d-edito', 'Éditorial'], ['d-vide', 'Vierge']];
   const S_ = (k, x, y, w, h, fill, extra) => ({ id: uid(), t: 'shape', k, x, y, w, h, r: 0, op: 1, fill, rad: 0, sw: 0, ...extra });
   A.newDesign = (fmt, tpl, name) => {
     const [w, h] = A.DFORMATS[fmt] || A.DFORMATS.post, m = Math.min(w, h), land = w > h * 1.2;
     const d = { v: 2, id: uid(), kind: 'design', name: name || 'Création sans titre', space: A.S.space, fmt, w, h, n: 1, mode: 'classic', bg: { type: 'solid', c1: '#F3EEE6', c2: '#A68BFF', c3: '#FF7AB6', a: 0 }, grain: 0, objs: [], at: Date.now(), up: Date.now() };
     const o = d.objs, T2 = (x, y, ww, text, fs, extra) => T(x, y, ww, text, fs, extra.fw || 400, extra.col || '#0F0E0C', extra);
+    const MONO = { ff: 'Space Mono' };
+    if (tpl === 'd-zine') {
+      d.bg = { type: 'solid', c1: '#EDE6D8', c2: '#EDE6D8', a: 0 }; d.grain = 55;
+      const TAPE = 'rgba(206,186,146,.78)';
+      o.push(P(w * .08, h * .09, m * .5, m * .6, { bw: m * .022, bc: '#FAF7F0', bsh: 1, r: -5 }));
+      o.push(P(w - m * .46 - w * .07, h * .09 + m * .36, m * .46, m * .54, { bw: m * .022, bc: '#FAF7F0', bsh: 1, r: 6 }));
+      o.push(R(w * .08 + m * .16, h * .09 - m * .03, m * .2, m * .055, TAPE, { r: -9 }));
+      o.push(R(w - m * .3 - w * .07, h * .09 + m * .33, m * .18, m * .055, TAPE, { r: 11 }));
+      o.push(T(w * .08, h - m * .3, w * .84, 'Souvenirs d’été', m * .11, 400, '#1A1712', { ff: 'Gloock', it: 1, lh: 1, ls: -2 }));
+      o.push(T(w * .1, h - m * .15, w * .7, 'les meilleurs moments ♡', m * .055, 400, '#B9532F', { ff: 'Caveat', r: -3 }));
+    }
+    if (tpl === 'd-swiss') {
+      d.bg = { type: 'solid', c1: '#F2F0EB', c2: '#F2F0EB', a: 0 }; d.grain = 20;
+      o.push(T(-m * .04, h * .02, w * 1.1, '24', m * .7, 400, '#E8344E', { ff: 'Archivo Black', lh: .9, ls: -6 }));
+      o.push({ ...R(w - m * .12, h * .05, m * .06, m * .06, '#111111'), k: 'ellipse' });
+      o.push(R(w * .06, h * .62, w * .88, Math.max(3, m * .004), '#111111'));
+      o.push(T(w * .06, h * .67, w * .38, 'PROGRAMME\nPRINTEMPS 2026', m * .025, 400, '#111111', { ...MONO, lh: 1.5 }));
+      o.push(T(w * .5, h * .67, w * .44, 'Un titre court et précis pour ton message.', m * .05, 600, '#111111', { ff: 'Geist', lh: 1.12, ls: -2 }));
+      o.push(T(w * .06, h - m * .08, w * .88, 'TON NOM — @TONCOMPTE', m * .022, 400, '#111111', { ...MONO, ls: 4 }));
+    }
+    if (tpl === 'd-electric') {
+      d.bg = { type: 'mesh', c1: '#07060F', c2: '#FF2E93', c3: '#3D5AFE', a: 0 }; d.grain = 50;
+      o.push(T(w * .06, h * .07, w * .6, 'COLLECTION 01', m * .026, 400, '#F3EEE6', { ...MONO, ls: 6 }));
+      o.push(S_('spark', w - m * .2, h * .05, m * .12, m * .12, '#F3EEE6'));
+      const y0 = h * .5 - m * .42;
+      o.push(T(w * .05, y0, w * 1.2, 'NEW', m * .3, 400, '#F3EEE6', { ff: 'Anton', lh: .86, tfx: 'outline' }));
+      o.push(T(w * .05, y0 + m * .27, w * 1.2, 'DROP', m * .3, 400, '#F3EEE6', { ff: 'Anton', lh: .86 }));
+      o.push(T(w * .05, y0 + m * .54, w * 1.2, 'SOON', m * .3, 400, '#F3EEE6', { ff: 'Anton', lh: .86, tfx: 'outline' }));
+      o.push(T(w * .06, h - m * .12, w * .88, 'Disponible le 12.03 — lien en bio', m * .034, 500, '#F3EEE6', { ff: 'Geist' }));
+    }
+    if (tpl === 'd-polaroid') {
+      d.bg = { type: 'solid', c1: '#E7E1D6', c2: '#E7E1D6', a: 0 }; d.grain = 45;
+      const pw = m * .7, px = w / 2 - pw / 2, py = Math.max(m * .07, h * .5 - pw * .7), bd = m * .035;
+      o.push(R(px - bd, py - bd, pw + bd * 2, pw + bd * 4.2, '#FBF9F4', { sh: 1 }));
+      o.push(P(px, py, pw, pw, { adj: { f: 'fane' } }));
+      o.push(T(px, py + pw + bd * .6, pw, 'Lisbonne, été 2026', m * .06, 400, '#2B2824', { ff: 'Caveat', al: 'center' }));
+      const ty = py + pw + bd * 4.2 + m * .05; if (ty < h - m * .1) o.push(T(w * .1, ty, w * .8, 'Les jours qu’on garde', m * .055, 400, '#2B2824', { ff: 'Gloock', al: 'center', it: 1 }));
+    }
+    if (tpl === 'd-folk') {
+      d.bg = { type: 'solid', c1: '#B9532F', c2: '#B9532F', a: 0 }; d.grain = 50;
+      o.push(S_('flower', -m * .12, -m * .12, m * .44, m * .44, '#F1D9B5'));
+      o.push(S_('flower', w - m * .3, h - m * .32, m * .42, m * .42, '#E9A23B'));
+      o.push({ ...R(w - m * .2, m * .12, m * .07, m * .07, '#F7EBDD'), k: 'ellipse' });
+      o.push(T(w * .1, h * .3, w * .8, 'fait main', m * .08, 400, '#F1D9B5', { ff: 'Caveat', al: 'center', r: -4 }));
+      o.push(T(w * .08, h * .4, w * .84, 'Marché de saison', m * .13, 400, '#F7EBDD', { ff: 'Gloock', lh: .98, al: 'center', ls: -2 }));
+      o.push(T(w * .08, h * .72, w * .84, 'SAMEDI · 9H—13H · PLACE DU VILLAGE', m * .024, 400, '#F7EBDD', { ...MONO, al: 'center', ls: 4 }));
+    }
+    if (tpl === 'd-minimax') {
+      d.bg = { type: 'solid', c1: '#D4F23C', c2: '#D4F23C', a: 0 }; d.grain = 30;
+      o.push(T(-m * .03, -m * .05, w * 1.2, 'OUI.', m * .5, 400, '#0F0E0C', { ff: 'Anton', lh: .9 }));
+      o.push(P(w - m * .5 - w * .06, h - m * .62 - m * .06, m * .5, m * .62, { mask: 'arch' }));
+      o.push(T(w * .06, h - m * .3, w - m * .5 - w * .18, 'Une réponse courte, une grande idée.', m * .045, 600, '#0F0E0C', { ff: 'Geist', lh: 1.15 }));
+      o.push(T(w * .06, h - m * .1, w * .4, '— 2026', m * .024, 400, '#0F0E0C', MONO));
+    }
     if (tpl === 'd-citation') {
       d.bg = { type: 'mesh', c1: '#160F2E', c2: '#7B5CF0', c3: '#FF6FAE', a: 0 }; d.grain = 45;
       o.push(T2(w * .1, h * .14, m * .3, '“', m * .32, { ff: 'Gloock', col: '#F3EEE6', lh: 1 }));
@@ -370,8 +450,9 @@
     if (tpl === 'd-event') {
       d.bg = { type: 'solid', c1: '#0F0E0C', c2: '#0F0E0C', a: 0 }; d.grain = 35;
       o.push(P(land ? w * .55 : w * .08, land ? h * .08 : h * .05, land ? w * .38 : w * .84, land ? h * .84 : h * .5, { mask: 'arch' }));
-      o.push(T2(w * .08, land ? h * .1 : h * .58, land ? w * .45 : w * .84, '24.12', m * .26, { ff: 'Bebas Neue', col: '#A68BFF', lh: .9 }));
-      o.push(T2(w * .08, land ? h * .5 : h * .76, land ? w * .45 : w * .84, 'Le nom de ton événement', m * .07, { ff: 'Gloock', col: '#F3EEE6', lh: 1.05 }));
+      const dy = land ? h * .1 : h * .05 + h * .5 + m * .03;
+      o.push(T2(w * .08, dy, land ? w * .45 : w * .84, '24.12', m * .26, { ff: 'Bebas Neue', col: '#A68BFF', lh: .9 }));
+      o.push(T2(w * .08, dy + m * .25, land ? w * .45 : w * .84, 'Le nom de ton événement', m * .07, { ff: 'Gloock', col: '#F3EEE6', lh: 1.05 }));
       o.push(T2(w * .08, h * .92, w * .84, '19H · LIEU · ENTRÉE LIBRE', m * .028, { ff: 'Space Mono', col: '#F3EEE6', ls: 6, op: .75 }));
     }
     if (tpl === 'd-promo') {

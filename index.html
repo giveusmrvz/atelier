@@ -2,11 +2,12 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Atelier</title>
 <meta name="description" content="Atelier : studio de création de carrousels panoramiques.">
 <meta name="theme-color" content="#0F0E0C">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Atelier">
 <link rel="manifest" href="manifest.webmanifest">
@@ -42,6 +43,7 @@
 
 <!-- Accueil -->
 <main id="home" class="home" hidden>
+  <div class="install" id="installCard" hidden><span class="ic"><img alt="" src="icons/icon-192.png"></span><span class="tx"><b>Installe l’Atelier</b><small>En plein écran, comme une vraie app</small></span><button class="btn primary sm" id="installGo">Installer</button><button class="btn icon ghost" id="installX" aria-label="Fermer"><svg class="i sm"><use href="#i-x"/></svg></button></div>
   <header class="topbar">
     <span class="logo">Atel<i>ier</i></span>
     <span class="grow"></span>
