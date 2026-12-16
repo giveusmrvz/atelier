@@ -558,3 +558,8 @@ svg.i.sm{width:16px;height:16px}
   .slidebar .zoom #zFit{padding-inline:9px}
   .slidebar .zoom #zDel{padding-inline:9px}
 }
+
+@media(max-width:760px){
+  .edtl .ptitle{flex:1;min-width:0;width:auto}
+  .edtl .ed-avatar{position:absolute;right:222px;top:9px;margin:0}
+}
