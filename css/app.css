@@ -540,3 +540,10 @@ svg.i.sm{width:16px;height:16px}
 
 /* Retour immédiat après un alignement */
 .toast .toast-undo{display:inline-flex;align-items:center;justify-content:center;margin-left:10px;padding:7px 12px;border:0;border-radius:999px;background:var(--acc);color:var(--on-acc);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+
+/* Grilles photo : libellés visibles sous chaque disposition */
+.grids button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0}
+.grids button span{flex:1;min-height:0}
+.grids button small{display:block;color:var(--mute);font:500 10px var(--mono);line-height:1.2}
+.ed-avatar{width:34px;height:34px;font-size:13px;margin-left:4px;flex:none}
+@media(max-width:760px){.ed-avatar{width:32px;height:32px}}
