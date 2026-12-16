@@ -558,9 +558,9 @@
     }
     const existing = d.objs.filter(o => o.t === 'img' && o.mid && slideOf(o) === s && !frames.includes(o));
     const total = existing.length + remaining.length;
-    const cols = Math.min(5, Math.max(2, Math.ceil(Math.sqrt(total))));
+    const cols = total === 1 ? 1 : Math.min(5, Math.max(2, Math.ceil(Math.sqrt(total))));
     const rows = Math.ceil(total / cols);
-    const margin = Math.min(d.w, d.h) * .045, gap = Math.min(d.w, d.h) * .018;
+    const margin = Math.min(d.w, d.h) * (total === 1 ? .08 : .045), gap = Math.min(d.w, d.h) * .018;
     const cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols;
     const cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
     const occupied = existing.map(aabb);
