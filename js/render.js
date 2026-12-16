@@ -524,13 +524,22 @@
   };
 
   /* ---------- mise en page automatique des photos ---------- */
-  A.LAYOUTS = [['pano', 'Panorama'], ['galerie', 'Galerie'], ['polaroid', 'Polaroïd']];
+  A.LAYOUTS = [['pano', 'Panorama'], ['galerie', 'Galerie'], ['polaroid', 'Polaroïd'], ['grille3', 'Grille 3 × 3']];
   A.autoLayout = (d, ids, style, seed = 0) => {
     const W = d.w, H = d.h, out = [];
     const ms = ids.map(A.mediaById).filter(Boolean);
     const ph = (m, x, y, w, h, extra) => ({ id: uid(), t: 'img', x, y, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0, ...extra });
     let s = 0;
-    if (style === 'pano') {
+    if (style === 'grille3') {
+      const gap = W * .025, margin = W * .055, cellW = (W - margin * 2 - gap * 2) / 3, cellH = (H - margin * 2 - gap * 2) / 3;
+      ms.forEach((m, i) => {
+        const slide = Math.floor(i / 9), slot = i % 9, col = slot % 3, row = Math.floor(slot / 3);
+        const x = slide * W + margin + col * (cellW + gap), y = margin + row * (cellH + gap);
+        const scale = Math.min(cellW / m.w, cellH / m.h), w = m.w * scale, h = m.h * scale;
+        out.push(ph(m, x + (cellW - w) / 2, y + (cellH - h) / 2, w, h, { rad: 1 }));
+      });
+      s = Math.ceil(ms.length / 9);
+    } else if (style === 'pano') {
       ms.forEach((m, i) => {
         const k = (i + seed) % 3, land = m.w >= m.h;
         if (i === 0 || (k === 0 && land)) { out.push(ph(m, s * W, 0, W * 2, H)); s += 2 }
