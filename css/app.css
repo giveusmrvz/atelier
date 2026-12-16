@@ -569,3 +569,57 @@ svg.i.sm{width:16px;height:16px}
   .slidebar .strip{flex:1 1 0;max-width:none}
   .slidebar .sadd{flex:0 0 40px}
 }
+
+
+/* Panneau Calques : espace, lisibilité et réordonnancement premium */
+@media(min-width:761px){
+  .insp.layers-open{
+    width:min(440px,calc(100vw - 128px));
+    height:min(72vh,700px);
+    min-height:min(440px,calc(100vh - 170px));
+    max-height:calc(100% - 150px);
+  }
+  .insp.layers-open .insp-in{flex:1;min-height:0;padding:24px;gap:14px}
+  .insp.layers-open h3{font-size:26px;margin-bottom:2px}
+  .insp.layers-open .layers-hint{font-size:12.5px;line-height:1.45;margin:-6px 0 2px;color:var(--mute)}
+  .insp.layers-open .layers{gap:7px}
+  .insp.layers-open .layer{min-height:66px;gap:11px;padding:9px 9px;border-radius:17px;font-size:15px}
+  .insp.layers-open .layer .thumb{width:50px;height:50px;border-radius:13px}
+  .insp.layers-open .layer .nm{font-size:14.5px;line-height:1.25}
+  .insp.layers-open .layer .nm small{font-size:10.5px;letter-spacing:.045em;margin-top:3px}
+  .insp.layers-open .layer .layer-order{gap:3px}
+  .insp.layers-open .layer .layer-order button{width:28px;height:24px;font-size:15px;border-radius:8px}
+  .insp.layers-open .layer .btn.icon{width:38px;min-height:38px}
+}
+.layers-hint{font-size:12px;line-height:1.4;color:var(--mute);margin:-8px 0 0}
+.layer{transition:background .18s ease,box-shadow .18s ease;will-change:background}
+.layer .grip{flex:none}
+.layer-placeholder{
+  flex:none;box-sizing:border-box;border:1.5px dashed var(--acc);
+  border-radius:16px;background:rgba(166,139,255,.09);
+  margin:2px 0;transition:height .14s ease,background .14s ease;
+}
+.layer-source-hidden{display:none!important}
+.layer-ghost{
+  position:fixed!important;z-index:10000!important;display:flex!important;
+  opacity:.98!important;pointer-events:none!important;touch-action:none!important;
+  background:rgba(31,29,39,.98)!important;border:1px solid rgba(166,139,255,.75)!important;
+  border-radius:17px!important;box-shadow:0 18px 54px rgba(0,0,0,.42),0 0 0 1px rgba(166,139,255,.22)!important;
+  transform:translate3d(0,0,0);will-change:transform;transition:none!important;
+}
+.layer-ghost *{pointer-events:none!important}
+@media(max-width:760px){
+  .insp.layers-open{height:calc(92vh - var(--safe-t));min-height:0;max-height:none}
+  .insp.layers-open .insp-in{padding:7px 16px calc(26px + var(--safe-b));gap:13px}
+  .insp.layers-open .layers-hint{font-size:12px;margin:-5px 0 0}
+  .insp.layers-open .layers{gap:7px}
+  .insp.layers-open .layer{min-height:66px;gap:9px;padding:8px;border-radius:16px}
+  .insp.layers-open .layer .thumb{width:48px;height:48px;border-radius:12px}
+  .insp.layers-open .layer .nm{font-size:14px;line-height:1.25}
+  .insp.layers-open .layer .nm small{font-size:10px;margin-top:3px}
+  .insp.layers-open .layer .layer-order button{width:26px;height:23px}
+  .insp.layers-open .layer .btn.icon{width:34px;min-height:36px}
+  .insp.layers-open .layer .grip{touch-action:pan-y}
+  .layer-placeholder{min-height:66px;border-radius:16px}
+  .layer-ghost{box-shadow:0 16px 38px rgba(0,0,0,.5),0 0 0 1px rgba(166,139,255,.24)!important}
+}
