@@ -125,7 +125,7 @@
     anim = requestAnimationFrame(step);
   }
   A.goSlide = goSlide;
-  const zoomAt = (px, py, f) => { const z = clamp(V.z * f, .03, 4); V.x = px - (px - V.x) * z / V.z; V.y = py - (py - V.y) * z / V.z; V.z = z; draw(); updZoom() };
+  const zoomAt = (px, py, f) => { const z = clamp(V.z * f, .03, 24); V.x = px - (px - V.x) * z / V.z; V.y = py - (py - V.y) * z / V.z; V.z = z; draw(); updZoom() };
   const toDoc = (px, py) => ({ x: (px - V.x) / V.z, y: (py - V.y) / V.z });
   const scr = p => ({ x: V.x + p.x * V.z, y: V.y + p.y * V.z });
   let raf = 0;
@@ -295,7 +295,7 @@
         let r = (o0.r || 0) + (Math.atan2(b.y - a.y, b.x - a.x) - G.a0) * 180 / Math.PI; r = ((r + 540) % 360) - 180; const sn = Math.round(r / 15) * 15; if (Math.abs(r - sn) < 4) r = sn; o.r = Math.round(r * 10) / 10;
         draw(); return;
       }
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z = clamp(G.z0 * dd / G.d0, .03, 4);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z = clamp(G.z0 * dd / G.d0, .03, 24);
       V.x = mid.x - (G.mid.x - G.vx) * z / G.z0; V.y = mid.y - (G.mid.y - G.vy) * z / G.z0; V.z = z; draw(); updZoom(); return;
     }
     if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) { G.moved = true; clearTimeout(lpTimer) }
@@ -360,7 +360,7 @@
   cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
   cv.addEventListener('wheel', e => {
     e.preventDefault(); const lp = local(e);
-    if (e.ctrlKey || e.metaKey) { if (E.crop && selObj()) { const o = selObj(); o.z = clamp((o.z || 1) * Math.exp(-e.deltaY * .01), 1, 4); draw(); clearTimeout(wheelT); wheelT = setTimeout(() => { commit(); renderInsp() }, 300); return } zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return }
+    if (e.ctrlKey || e.metaKey) { if (E.crop && selObj()) { const o = selObj(); o.z = clamp((o.z || 1) * Math.exp(-e.deltaY * .01), 1, 24); draw(); clearTimeout(wheelT); wheelT = setTimeout(() => { commit(); renderInsp() }, 300); return } zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return }
     if (E.view === 'slide') { wheelAcc += e.deltaX || (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0); clearTimeout(wheelT); wheelT = setTimeout(() => { if (wheelAcc > 40) goSlide(E.cur + 1); else if (wheelAcc < -40) goSlide(E.cur - 1); wheelAcc = 0 }, 80); return }
     const big = Math.abs(e.deltaY) > Math.abs(e.deltaX); V.x -= big && !e.shiftKey ? e.deltaY : e.deltaX; if (e.shiftKey) V.y -= e.deltaY; draw();
   }, { passive: false });
@@ -963,13 +963,14 @@
   function renderLayers(el) {
     const d = E.doc, list = d.objs.slice().reverse();
     el.innerHTML = `<h3>Calques <span class="acts">${closeBtn}</span></h3>
-      <div class="layers" id="lyr">${list.map(o => `<div class="layer ${o.id === E.sel ? 'on' : ''} ${o.hid ? 'hid' : ''}" data-id="${esc(o.id)}"><span class="grip" data-grip><svg class="i sm"><use href="#i-grip"/></svg></span><span class="thumb">${o.t === 'img' && o.mid ? `<img alt="" src="${esc(A.mediaById(o.mid)?.thumb || '')}" style="width:100%;height:100%;object-fit:cover">` : o.t === 'text' ? '<svg class="i sm"><use href="#i-text"/></svg>' : `<span style="width:16px;height:16px;border-radius:${o.k === 'ellipse' ? '50%' : '4px'};background:${esc(o.fill || '#ccc')}"></span>`}</span><span class="nm">${esc(nameOf(o))}<small>${typeOf(o)} · slide ${slideOf(o) + 1}</small></span><button class="btn icon ghost" data-lhid aria-label="${o.hid ? 'Afficher' : 'Masquer'}"><svg class="i sm"><use href="#i-${o.hid ? 'eye-off' : 'eye'}"/></svg></button><button class="btn icon ghost" data-llk aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button></div>`).join('') || '<p class="hint">La toile est vide.</p>'}</div>`;
+      <div class="layers" id="lyr">${list.map(o => `<div class="layer ${o.id === E.sel ? 'on' : ''} ${o.hid ? 'hid' : ''}" data-id="${esc(o.id)}"><span class="grip" data-grip aria-label="Déplacer le calque"><svg class="i sm"><use href="#i-grip"/></svg></span><span class="layer-order"><button type="button" data-layer-up aria-label="Monter le calque" title="Monter">↑</button><button type="button" data-layer-down aria-label="Descendre le calque" title="Descendre">↓</button></span><span class="thumb">${o.t === 'img' && o.mid ? `<img alt="" src="${esc(A.mediaById(o.mid)?.thumb || '')}" style="width:100%;height:100%;object-fit:cover">` : o.t === 'text' ? '<svg class="i sm"><use href="#i-text"/></svg>' : `<span style="width:16px;height:16px;border-radius:${o.k === 'ellipse' ? '50%' : '4px'};background:${esc(o.fill || '#ccc')}"></span>`}</span><span class="nm">${esc(nameOf(o))}<small>${typeOf(o)} · slide ${slideOf(o) + 1}</small></span><button class="btn icon ghost" data-lhid aria-label="${o.hid ? 'Afficher' : 'Masquer'}"><svg class="i sm"><use href="#i-${o.hid ? 'eye-off' : 'eye'}"/></svg></button><button class="btn icon ghost" data-llk aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button></div>`).join('') || '<p class="hint">La toile est vide.</p>'}</div>`;
     el.querySelector('[data-a="close"]').onclick = () => { E.panel = E.sel ? 'props' : null; refreshAll() };
     const lyr = el.querySelector('#lyr');
     lyr.onclick = e => {
       const row = e.target.closest('.layer'); if (!row) return; const o = d.objs.find(x => x.id === row.dataset.id);
       if (e.target.closest('[data-lhid]')) { o.hid = !o.hid; if (o.hid && E.sel === o.id) E.sel = null; commit(); refreshAll(); return }
       if (e.target.closest('[data-llk]')) { o.lk = !o.lk; commit(); refreshAll(); return }
+      if (e.target.closest('[data-layer-up]') || e.target.closest('[data-layer-down]')) { const idx = d.objs.findIndex(x => x.id === o.id), dir = e.target.closest('[data-layer-up]') ? 1 : -1, next = idx + dir; if (next >= 0 && next < d.objs.length) { [d.objs[idx], d.objs[next]] = [d.objs[next], d.objs[idx]]; commit(); refreshAll() } return }
       if (e.target.closest('[data-grip]')) return;
       E.sel = o.id; E.crop = false; if (E.view === 'slide') goSlide(slideOf(o)); refreshAll();
     };
@@ -979,7 +980,7 @@
       const row = g.closest('.layer'); drag = { id: row.dataset.id, row }; row.classList.add('drag'); lyr.setPointerCapture(e.pointerId);
     };
     lyr.onpointermove = e => {
-      if (!drag) return; const rows = [...lyr.querySelectorAll('.layer')], over = rows.find(r => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom });
+      if (!drag) return; e.preventDefault(); const rows = [...lyr.querySelectorAll('.layer')], over = rows.find(r => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom });
       if (over && over !== drag.row) { const b = over.getBoundingClientRect(); lyr.insertBefore(drag.row, e.clientY < b.top + b.height / 2 ? over : over.nextSibling) }
     };
     lyr.onpointerup = () => {
