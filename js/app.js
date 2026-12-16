@@ -80,7 +80,15 @@
   A.signOut = async () => {
     const userId = S.user?.id;
     if (!userId) { A.showAuth('login'); return }
-    if (S.online) await Store.flush();
+    // Enregistrer le document ouvert avant de vider la session locale.
+    if (A.E?.doc) {
+      await A.saveNow?.();
+      if (A.E?.dirty) throw new Error('Le projet n’a pas pu être enregistré. Reste connecté et vérifie ta connexion.');
+    }
+    if (S.online) {
+      const sent = await Store.flush();
+      if (sent?.failed) console.warn('Certaines données attendent encore la synchronisation.');
+    }
     const left = await Store.pending(userId);
     if (left && !await A.ask(
       'Se déconnecter maintenant ?',
