@@ -556,7 +556,7 @@
       }
       remaining = remaining.slice(count);
     }
-    const existing = d.objs.filter(o => o.t === 'img' && o.mid && slideOf(o) === s && !frames.includes(o));
+    const existing = d.objs.filter(o => o.t === 'img' && o.mid && slideOf(o) === s);
     const total = existing.length + remaining.length;
     const cols = total === 1 ? 1 : Math.min(5, Math.max(2, Math.ceil(Math.sqrt(total))));
     const rows = Math.ceil(total / cols);
