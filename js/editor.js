@@ -265,7 +265,7 @@
       }
       if (overlaps(a.l, a.r, b.l, b.r)) {
         const [top, bottom] = a.t <= b.t ? [a, b] : [b, a], gap = bottom.t - top.b;
-        if (gap >= -th && gap < d.h * .5) for (const target of [top.t - gap - (bx.b - bx.t), bottom.b + gap]) {
+        if (gap >= -th && gap < d.h * .5) for (const target of [top.b + gap, bottom.t - gap - (bx.b - bx.t)]) {
           const delta = target - bx.t; if (Math.abs(delta) < th && (bdy == null || Math.abs(delta) < Math.abs(bdy))) { bdy = delta; gy = target }
         }
       }
