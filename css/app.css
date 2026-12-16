@@ -547,3 +547,14 @@ svg.i.sm{width:16px;height:16px}
 .grids button small{display:block;color:var(--mute);font:500 10px var(--mono);line-height:1.2}
 .ed-avatar{width:34px;height:34px;font-size:13px;margin-left:4px;flex:none}
 @media(max-width:760px){.ed-avatar{width:32px;height:32px}}
+
+/* Zoom et suppression de slide accessibles aussi sur téléphone */
+@media(max-width:760px){
+  .slidebar{flex-wrap:wrap;justify-content:center;row-gap:3px}
+  .slidebar .strip{max-width:calc(100vw - 86px);min-width:0;flex:0 1 auto}
+  .slidebar .zoom{display:flex;flex:1 0 100%;width:100%;justify-content:center;gap:7px;padding:4px 0 0;border-left:0;border-top:1px solid var(--line)}
+  .slidebar .zoom span{width:48px}
+  .slidebar .zoom button{min-height:32px;min-width:32px}
+  .slidebar .zoom #zFit{padding-inline:9px}
+  .slidebar .zoom #zDel{padding-inline:9px}
+}
