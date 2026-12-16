@@ -97,7 +97,7 @@
 
   /* ---------- dessin ---------- */
   function resize() { const r = cv.getBoundingClientRect(); DPR = Math.min(devicePixelRatio || 1, 2); cv.width = Math.max(1, Math.round(r.width * DPR)); cv.height = Math.max(1, Math.round(r.height * DPR)); draw() }
-  const ro = new ResizeObserver(() => { if (E.doc) { resize(); if (E.view === 'slide') fit() } }); ro.observe(cv);
+  const ro = new ResizeObserver(() => { if (E.doc) { resize(); if (E.view === 'slide') goSlide(E.cur, false) } }); ro.observe(cv);
   const area = () => {
     const W = cv.clientWidth, H = cv.clientHeight, m = A.isMobile();
     const top = m ? 72 : 88, bot = m ? (isDesign() ? 110 : 170) : (isDesign() ? 40 : 104), left = m ? 12 : 92, right = m ? 12 : (selObj() || E.panel ? 332 : 92);
@@ -284,10 +284,10 @@
   const PT = new Map(); let G = null;
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
   function snapMove(o) {
-    const d = E.doc, th = 12 / Math.max(.05, V.z), bx = aabb(o), X = [], Y = [0, d.h / 2, d.h];
-    const peers = d.objs.filter(q => q !== o && !q.hid);
+    const d = E.doc, th = 12 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
+    const X = [si * d.w, si * d.w + d.w / 2, (si + 1) * d.w], Y = [0, d.h / 2, d.h];
+    const peers = d.objs.filter(q => q !== o && !q.hid && slideOf(q) === si);
     E.guides = [];
-    for (let i = 0; i <= d.n; i++) { X.push(i * d.w); if (i < d.n) X.push(i * d.w + d.w / 2) }
     for (const q of peers) { const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
     const cx0 = (bx.l + bx.r) / 2, cy0 = (bx.t + bx.b) / 2;
     let dx = null, gx = null, dy = null, gy = null, gapX = null, gapY = null;
@@ -306,8 +306,8 @@
         }
         if (space >= 0) {
           const before = left.l - space - (bx.r - bx.l), after = right.r + space;
-          takeX(before - bx.l, before, { gapX: { a: before + (bx.r - bx.l), b: left.l, c: left.l + space, d: left.l + space, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
-          takeX(after - bx.l, after, { gapX: { a: right.r, b: after, c: after + space, d: after + space, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
+          takeX(before - bx.l, before, { gapX: { a: before + (bx.r - bx.l), b: left.l, c: left.r, d: right.l, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
+          takeX(after - bx.l, after, { gapX: { a: right.r, b: after, c: left.r, d: right.l, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
         }
       }
       if (overlaps(a.l, a.r, b.l, b.r) && overlaps(bx.l, bx.r, a.l, a.r)) {
@@ -318,8 +318,8 @@
         }
         if (space >= 0) {
           const before = top.t - space - (bx.b - bx.t), after = bottom.b + space;
-          takeY(before - bx.t, before, { gapY: { a: before + (bx.b - bx.t), b: top.t, c: top.t + space, d: top.t + space, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
-          takeY(after - bx.t, after, { gapY: { a: bottom.b, b: after, c: after + space, d: after + space, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
+          takeY(before - bx.t, before, { gapY: { a: before + (bx.b - bx.t), b: top.t, c: top.b, d: bottom.t, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
+          takeY(after - bx.t, after, { gapY: { a: bottom.b, b: after, c: top.b, d: bottom.t, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
         }
       }
     }
@@ -418,11 +418,14 @@
         }
         if (best) { w = best.w; h = best.h; matched.w = true; matched.h = true }
       } else {
+        let bestW = null, bestH = null, diffW = tol, diffH = tol;
         for (const q of peers) {
           const dw = Math.abs(q.w - w), dh = Math.abs(q.h - h);
-          if (dw < tol && (!matched.w || dw < Math.abs(w - G.o0.w))) { w = q.w; matched.w = true }
-          if (dh < tol && (!matched.h || dh < Math.abs(h - G.o0.h))) { h = q.h; matched.h = true }
+          if (dw < diffW) { diffW = dw; bestW = q.w }
+          if (dh < diffH) { diffH = dh; bestH = q.h }
         }
+        if (bestW != null) { w = bestW; matched.w = true }
+        if (bestH != null) { h = bestH; matched.h = true }
       }
       E.dimGuides = { w, h, matched };
       const hx = sx * w / 2, hy = sy * h / 2, ncx = G.fix.x + hx * c - hy * s, ncy = G.fix.y + hx * s + hy * c; o.w = w; o.h = h; o.x = ncx - w / 2; o.y = ncy - h / 2; draw();
