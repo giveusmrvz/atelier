@@ -168,7 +168,7 @@
   $('#authForgot').onclick = () => A.showAuth('forgot');
 
   /* ---------- accueil ---------- */
-  A.renderTop = () => { const sp = A.space(); $('#spaceName').textContent = sp.name; $('#spaceDot').style.background = sp.color; $('#meBtn').textContent = (S.user?.email || '·')[0].toUpperCase() };
+  A.renderTop = () => { const sp = A.space(), initial = (S.user?.email || '·')[0].toUpperCase(); $('#spaceName').textContent = sp.name; $('#spaceDot').style.background = sp.color; $('#meBtn').textContent = initial; const edAccount = $('#edMeBtn'); if (edAccount) edAccount.textContent = initial };
   S.mode = A.LS.get('atelier.mode') || 'classic';
   S.kind = A.LS.get('atelier.kind') || 'carousel';
   const kindOf = p => p.kind === 'design' ? 'design' : 'carousel';
