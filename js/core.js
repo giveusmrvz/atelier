@@ -121,7 +121,7 @@ window.A = window.A || {};
   /* ---------- magasin : local d'abord, puis synchronisation ---------- */
   const key = (kind, id) => A.S.user.id + '|' + kind + '|' + id;
   const Store = {
-    flushing: false, timer: 0,
+    flushing: false, flushingUser: null, inFlight: null, timer: 0,
     async loadLocal() {
       const uidp = A.S.user.id + '|';
       const rows = (await IDB.all('items')).filter(r => r.k.startsWith(uidp) && r.kind !== 'versions');
@@ -132,7 +132,8 @@ window.A = window.A || {};
     async pullRemote() {
       const { data, error } = await A.sb.from('items').select('kind,id,data,updated_at').neq('kind', 'versions');
       if (error) throw error;
-      const queued = new Set((await IDB.all('queue')).map(q => q.k));
+      const userId = A.S.user.id, itemPrefix = userId + '|', blobPrefix = 'blob|' + userId + '/';
+      const queued = new Set((await IDB.all('queue')).filter(q => q.k.startsWith(itemPrefix) || q.k.startsWith(blobPrefix)).map(q => q.k));
       const by = { spaces: [], projects: [], media: [] };
       const seen = new Set();
       for (const r of data) {
@@ -196,39 +197,60 @@ window.A = window.A || {};
       this.kick();
     },
     kick() { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 400) },
-    async pending() { return (await IDB.all('queue')).length },
+    async pending(userId = A.S.user?.id) {
+      if (!userId) return 0;
+      const itemPrefix = userId + '|', blobPrefix = 'blob|' + userId + '/';
+      return (await IDB.all('queue')).filter(q => q.k.startsWith(itemPrefix) || q.k.startsWith(blobPrefix)).length;
+    },
     async flush() {
-      if (this.flushing || !A.S.user) return;
-      this.flushing = true; let failed = false;
-      try {
-        const ops = (await IDB.all('queue')).sort((a, b) => (a.op === 'blob' ? -1 : 0) - (b.op === 'blob' ? -1 : 0) || a.t - b.t);
-        for (const q of ops) {
-          if (!A.S.user) break;
-          try {
-            if (q.op === 'put') {
-              const { error } = await A.sb.from('items').upsert({ user_id: A.S.user.id, kind: q.kind, id: q.id, pid: q.data.pid || null, data: q.data, updated_at: new Date().toISOString() }, { onConflict: 'user_id,kind,id' });
-              if (error) throw error;
-            } else if (q.op === 'del') {
-              const { error } = await A.sb.from('items').delete().eq('kind', q.kind).eq('id', q.id);
-              if (error) throw error;
-            } else if (q.op === 'blob') {
-              const b = await IDB.get('blobs', q.path);
-              if (b) {
-                const { error } = await A.sb.storage.from(A.cfg.bucket).upload(q.path, b.blob, { upsert: true, contentType: b.type || 'image/jpeg' });
+      const userId = A.S.user?.id;
+      if (!userId) return { left: 0, failed: false, userId: null };
+      if (this.flushing) {
+        if (this.flushingUser === userId && this.inFlight) await this.inFlight;
+        return { left: await this.pending(userId), failed: false, userId };
+      }
+      this.flushing = true; this.flushingUser = userId;
+      this.inFlight = (async () => {
+        let failed = false;
+        const itemPrefix = userId + '|', blobPrefix = 'blob|' + userId + '/';
+        try {
+          const ops = (await IDB.all('queue'))
+            .filter(q => q.k.startsWith(itemPrefix) || q.k.startsWith(blobPrefix))
+            .sort((a, b) => (a.op === 'blob' ? -1 : 0) - (b.op === 'blob' ? -1 : 0) || a.t - b.t);
+          for (const q of ops) {
+            if (A.S.user?.id !== userId) break;
+            try {
+              if (q.op === 'put') {
+                const { error } = await A.sb.from('items').upsert({ user_id: userId, kind: q.kind, id: q.id, pid: q.data.pid || null, data: q.data, updated_at: new Date().toISOString() }, { onConflict: 'user_id,kind,id' });
+                if (error) throw error;
+              } else if (q.op === 'del') {
+                const { error } = await A.sb.from('items').delete().eq('kind', q.kind).eq('id', q.id);
+                if (error) throw error;
+              } else if (q.op === 'blob') {
+                const b = await IDB.get('blobs', q.path);
+                if (b) {
+                  const { error } = await A.sb.storage.from(A.cfg.bucket).upload(q.path, b.blob, { upsert: true, contentType: b.type || 'image/jpeg' });
+                  if (error) throw error;
+                }
+              } else if (q.op === 'blobdel') {
+                const { error } = await A.sb.storage.from(A.cfg.bucket).remove([q.path]);
                 if (error) throw error;
               }
-            } else if (q.op === 'blobdel') {
-              await A.sb.storage.from(A.cfg.bucket).remove([q.path]);
-            }
-            const cur = await IDB.get('queue', q.k);
-            if (cur && cur.t === q.t) await IDB.del('queue', q.k);
-          } catch (e) { failed = true; console.warn('sync', q.op, e); break }
+              if (A.S.user?.id !== userId) break;
+              const cur = await IDB.get('queue', q.k);
+              if (cur && cur.t === q.t) await IDB.del('queue', q.k);
+            } catch (e) { failed = true; console.warn('sync', q.op, e); break }
+          }
+        } finally {
+          const left = await this.pending(userId);
+          A.emit('sync', { left, failed, userId });
+          if (left && !failed && A.S.user?.id === userId) this.kick();
+          if (left && failed && A.S.user?.id === userId) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 15000) }
+          return { left, failed, userId };
         }
-      } finally { this.flushing = false }
-      const left = await this.pending();
-      A.emit('sync', { left, failed });
-      if (left && !failed) this.kick();
-      if (left && failed) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 15000) }
+      })();
+      try { return await this.inFlight }
+      finally { this.flushing = false; this.flushingUser = null; this.inFlight = null }
     }
   };
   A.Store = Store;
