@@ -291,9 +291,10 @@
       { head: !S.online ? 'Hors ligne : synchronisation à la prochaine connexion' : left ? `${left} élément(s) à synchroniser` : 'Tout est synchronisé' },
       '-',
       { label: 'Synchroniser maintenant', fn: async () => {
-        if (!S.online) { A.toast('Connecte-toi à Internet pour synchroniser.'); return }
-        const result = await Store.flush();
-        A.toast(result?.left ? `${result.left} élément(s) restent à synchroniser.` : 'Tous tes projets sont à jour.');
+        try {
+          const result = await A.syncNow();
+          A.toast(result.left ? `${result.left} élément(s) restent à synchroniser.` : 'Projets et photos synchronisés.');
+        } catch (err) { A.toast(err?.message || 'Synchronisation impossible.') }
       } },
       { label: 'Installer l’app sur cet appareil', fn: A.installHelp },
       { label: 'Se déconnecter', danger: 1, fn: async () => {
