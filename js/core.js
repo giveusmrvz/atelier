@@ -224,7 +224,7 @@ window.A = window.A || {};
                 const { error } = await A.sb.from('items').upsert({ user_id: userId, kind: q.kind, id: q.id, pid: q.data.pid || null, data: q.data, updated_at: new Date().toISOString() }, { onConflict: 'user_id,kind,id' });
                 if (error) throw error;
               } else if (q.op === 'del') {
-                const { error } = await A.sb.from('items').delete().eq('kind', q.kind).eq('id', q.id);
+                const { error } = await A.sb.from('items').delete().eq('user_id', userId).eq('kind', q.kind).eq('id', q.id);
                 if (error) throw error;
               } else if (q.op === 'blob') {
                 const b = await IDB.get('blobs', q.path);
@@ -241,13 +241,12 @@ window.A = window.A || {};
               if (cur && cur.t === q.t) await IDB.del('queue', q.k);
             } catch (e) { failed = true; console.warn('sync', q.op, e); break }
           }
-        } finally {
-          const left = await this.pending(userId);
-          A.emit('sync', { left, failed, userId });
-          if (left && !failed && A.S.user?.id === userId) this.kick();
-          if (left && failed && A.S.user?.id === userId) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 15000) }
-          return { left, failed, userId };
-        }
+        } catch (e) { failed = true; console.warn('sync queue', e) }
+        const left = await this.pending(userId);
+        A.emit('sync', { left, failed, userId });
+        if (left && !failed && A.S.user?.id === userId) this.kick();
+        if (left && failed && A.S.user?.id === userId) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 15000) }
+        return { left, failed, userId };
       })();
       try { return await this.inFlight }
       finally { this.flushing = false; this.flushingUser = null; this.inFlight = null }
