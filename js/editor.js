@@ -387,6 +387,16 @@
     }
     G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false };
   });
+  cv.addEventListener('contextmenu', e => {
+    if (!E.doc) return;
+    const lp = local(e), hs = hits(toDoc(lp.x, lp.y));
+    if (hs.length < 2) return;
+    e.preventDefault();
+    A.pop(cv, [{ head: 'Choisir un élément' }, ...hs.map(o => ({
+      label: `${nameOf(o)} · ${typeOf(o)}`,
+      fn: () => { select(o.id); E.crop = false; refreshAll() }
+    }))], 'right');
+  });
   cv.addEventListener('pointermove', e => {
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp); if (G.m === 'dead') return;
     if (G.m === 'pinch' || G.m === 'pinchcrop' || G.m === 'pinchobj') {
