@@ -515,3 +515,11 @@ svg.i.sm{width:16px;height:16px}
 .aligns button span{font-size:10px;line-height:1.1;color:var(--mute);font-weight:500}
 .aligns button:hover{background:var(--accs);color:var(--acc)}
 .aligns button:hover span{color:var(--acc)}
+
+/* ---------- Calques : commandes de hiérarchie accessibles ---------- */
+.layer-order{display:flex;flex-direction:column;gap:2px;flex:none}
+.layer-order button{width:24px;height:20px;padding:0;border:0;border-radius:6px;background:var(--soft);color:var(--mute);font-size:13px;line-height:1;cursor:pointer;touch-action:manipulation}
+.layer-order button:active{background:var(--accs);color:var(--acc)}
+.layer .grip{touch-action:none;user-select:none;-webkit-user-select:none}
+.layers{overscroll-behavior:contain;touch-action:pan-y}
+.layer.drag{opacity:.65;box-shadow:0 6px 20px rgba(0,0,0,.18)}
