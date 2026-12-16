@@ -573,6 +573,11 @@
     const d = E.doc, oldSlide = E.cur, s = clamp(targetSlide, 0, d.n - 1);
     const media = [...new Set(ids)].map(A.mediaById).filter(m => m && m.w > 0 && m.h > 0);
     if (!media.length) return;
+    const selected = selObj();
+    if (media.length === 1 && selected?.t === 'img' && selected.mid && slideOf(selected) === s) {
+      selected.mid = media[0].id; selected.ox = 0; selected.oy = 0; selected.z = 1; selected.rad = 0;
+      E.cur = s; commit(); refreshAll(); renderThumbs(); return;
+    }
 
     // Remplir d'abord les cadres photo vides de la slide ciblée.
     const frames = d.objs.filter(o => o.t === 'img' && !o.mid && slideOf(o) === s);
