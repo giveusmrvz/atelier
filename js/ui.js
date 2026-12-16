@@ -284,13 +284,22 @@
 
   /* ---------- compte ---------- */
   $('#meBtn').onclick = async e => {
-    const left = await Store.pending();
+    const userId = S.user?.id; if (!userId) { A.showAuth('login'); return }
+    const left = await Store.pending(userId);
     A.pop(e.currentTarget, [
       { head: S.user?.email || '' },
-      { head: !S.online ? 'Hors ligne : les changements seront envoyés au retour du réseau' : left ? `Synchronisation en cours (${left})` : 'Tout est synchronisé' },
+      { head: !S.online ? 'Hors ligne : synchronisation à la prochaine connexion' : left ? `${left} élément(s) à synchroniser` : 'Tout est synchronisé' },
       '-',
+      { label: 'Synchroniser maintenant', fn: async () => {
+        if (!S.online) { A.toast('Connecte-toi à Internet pour synchroniser.'); return }
+        const result = await Store.flush();
+        A.toast(result?.left ? `${result.left} élément(s) restent à synchroniser.` : 'Tous tes projets sont à jour.');
+      } },
       { label: 'Installer l’app sur cet appareil', fn: A.installHelp },
-      { label: 'Se déconnecter', fn: async () => { if (left && !await A.ask('Se déconnecter ?', 'Des changements ne sont pas encore envoyés. Ils seront perdus sur cet appareil si tu te déconnectes maintenant.', 'Se déconnecter', 1)) return; await A.sb.auth.signOut(); location.hash = ''; location.reload() } }
+      { label: 'Se déconnecter', danger: 1, fn: async () => {
+        try { await A.signOut() }
+        catch (err) { A.toast('Déconnexion impossible : ' + (err?.message || 'réessaie.')) }
+      } }
     ]);
   };
   let deferredInstall = null;
