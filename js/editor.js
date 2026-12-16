@@ -775,6 +775,54 @@
     if (how === 't') t = m; if (how === 'm') t = (d.h - h) / 2; if (how === 'b') t = d.h - h - m;
     o.x = l + w / 2 + cxo - o.w / 2; o.y = t + h / 2 + cyo - o.h / 2; commit(); draw();
   }
+  let alignPreview = null, alignUndoTimer = 0;
+  function restoreAlignPreview() {
+    if (!alignPreview) return;
+    for (const p of alignPreview) if (E.doc?.objs.includes(p.o)) { p.o.x = p.x; p.o.y = p.y }
+    alignPreview = null; draw();
+  }
+  function applyAlignPreview(how, multi) {
+    const list = multi ? selSet() : (selObj() ? [selObj()] : []);
+    if (!list.length) return;
+    if (multi) {
+      const b = selBox(list);
+      list.forEach(o => {
+        const a = aabb(o); let dx = 0, dy = 0;
+        if (how === 'l') dx = b.l - a.l; if (how === 'c') dx = (b.l + b.r) / 2 - (a.l + a.r) / 2; if (how === 'r') dx = b.r - a.r;
+        if (how === 't') dy = b.t - a.t; if (how === 'm') dy = (b.t + b.b) / 2 - (a.t + a.b) / 2; if (how === 'b') dy = b.b - a.b;
+        o.x += dx; o.y += dy;
+      });
+    } else {
+      const o = list[0], d = E.doc, s = slideOf(o), b = aabb(o), w = b.r - b.l, h = b.b - b.t;
+      const cxo = o.x + o.w / 2 - (b.l + w / 2), cyo = o.y + o.h / 2 - (b.t + h / 2), m = Math.min(d.w, d.h) * .06;
+      let l = b.l, t = b.t;
+      if (how === 'l') l = s * d.w + m; if (how === 'c') l = s * d.w + (d.w - w) / 2; if (how === 'r') l = (s + 1) * d.w - w - m;
+      if (how === 't') t = m; if (how === 'm') t = (d.h - h) / 2; if (how === 'b') t = d.h - h - m;
+      o.x = l + w / 2 + cxo - o.w / 2; o.y = t + h / 2 + cyo - o.h / 2;
+    }
+  }
+  function startAlignPreview(button) {
+    restoreAlignPreview();
+    const multi = button.dataset.maln != null, how = multi ? button.dataset.maln : button.dataset.aln;
+    const list = multi ? selSet() : (selObj() ? [selObj()] : []);
+    if (!list.length) return;
+    alignPreview = list.map(o => ({ o, x: o.x, y: o.y }));
+    applyAlignPreview(how, multi); draw();
+  }
+  function alignmentUndoToast() {
+    clearTimeout(alignUndoTimer);
+    const toast = $('#toast'); if (!toast) return;
+    A.toast('Alignement appliqué', 0);
+    const button = document.createElement('button'), historyIndex = E.hi;
+    button.type = 'button'; button.className = 'toast-undo'; button.textContent = 'Annuler';
+    button.onclick = () => {
+      clearTimeout(alignUndoTimer); toast.hidden = true;
+      if (E.hi === historyIndex) { undo(); A.toast('Alignement annulé') }
+      else A.toast('Une modification plus récente a déjà été faite');
+    };
+    toast.append(button);
+    alignUndoTimer = setTimeout(() => { if (button.isConnected) toast.hidden = true }, 3000);
+  }
 
   /* ---------- outils ---------- */
   $('.tools').onclick = e => {
@@ -892,6 +940,17 @@
     o[k] = v;
   }
   const insp = $('#insp');
+  insp.addEventListener('pointerover', e => {
+    const button = e.target.closest('[data-aln],[data-maln]');
+    if (!button || button.contains(e.relatedTarget)) return;
+    startAlignPreview(button);
+  });
+  insp.addEventListener('pointerout', e => {
+    const button = e.target.closest('[data-aln],[data-maln]');
+    if (!button || button.contains(e.relatedTarget)) return;
+    restoreAlignPreview();
+  });
+  insp.addEventListener('pointerleave', restoreAlignPreview);
   insp.addEventListener('input', e => {
     const t = e.target, k = t.dataset.k; if (!k) return;
     let v = t.type === 'checkbox' ? t.checked : t.value; if (t.hasAttribute('data-num')) v = +v; setProp(k, v);
@@ -906,13 +965,15 @@
   insp.addEventListener('input', e => { const t = e.target; if (t.dataset.duo == null) return; const o = selObj(); if (!o?.adj?.duo) return; const du = [...o.adj.duo]; du[+t.dataset.duo] = t.value; o.adj = { ...o.adj, duo: du }; draw() });
   insp.addEventListener('change', e => { const t = e.target; if (t.dataset.duo != null) { commit(); return } if (!t.dataset.k) return; commit(); if (t.type === 'checkbox' || t.tagName === 'SELECT' || t.type === 'color') renderInsp() });
   insp.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return; const o = selObj(), d = E.doc;
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.aln != null) { alignPreview = null; alignObj(b.dataset.aln); alignmentUndoToast(); return }
+    if (b.dataset.maln != null) { alignPreview = null; alignSel(b.dataset.maln); alignmentUndoToast(); return }
+    restoreAlignPreview();
+    const o = selObj(), d = E.doc;
     if (b.dataset.sw) { setProp(b.dataset.sw, b.dataset.c); commit(); renderInsp(); draw(); return }
     if (b.dataset.mode) { d.mode = b.dataset.mode; commit(); renderInsp(); renderThumbs(); draw(); return }
     if (b.dataset.bgt === 'img' && !d.bg.mid) { pickBg(); return }
     if (b.dataset.bgt) { if (!d.bg.c2) d.bg.c2 = '#A68BFF'; if (!d.bg.c3) d.bg.c3 = '#FF7AB6'; d.bg.type = b.dataset.bgt; commit(); renderInsp(); draw(); return }
-    if (b.dataset.aln) { alignObj(b.dataset.aln); return }
-    if (b.dataset.maln) { alignSel(b.dataset.maln); return }
     if (b.dataset.pip) { startPip(b.dataset.pip); return }
     if (b.dataset.pair != null) { applyPair(A.PAIRS[+b.dataset.pair]); return }
     if (b.dataset.list != null) { o.list = b.dataset.list; commit(); renderInsp(); draw(); return }
