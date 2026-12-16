@@ -28,7 +28,7 @@
         const chosen = selected.has(hit.id);
         const title = String(hit.tags || 'Image').split(',').slice(0, 2).join(', ');
         return `<div class="px-card ${chosen ? 'selected' : ''}" data-card="${hit.id}" style="flex:0 0 ${cardWidth};width:${cardWidth};min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden">
-          <button type="button" data-px="${hit.id}" style="display:flex;flex-direction:column;align-items:stretch;flex:1 1 auto;width:100%;min-width:0;height:auto;min-height:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
+          <button type="button" data-px="${hit.id}" aria-pressed="${chosen ? 'true' : 'false'}" style="display:flex;flex-direction:column;align-items:stretch;flex:1 1 auto;width:100%;min-width:0;height:auto;min-height:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
             <img src="${esc(hit.webformatURL || hit.largeImageURL || hit.previewURL)}" alt="${esc(title)}" loading="lazy" style="display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover">
             ${chosen ? '<span class="px-check">✓</span>' : ''}
             <span class="px-meta"><b>${esc(title)}</b>Par ${esc(hit.user || 'Pixabay')}</span>
@@ -71,11 +71,31 @@
       el.querySelector('#pxClose').onclick = A.closeModal;
       el.querySelector('#pxForm').onsubmit = e => { e.preventDefault(); q = el.querySelector('#pxQuery').value.trim(); type = el.querySelector('#pxType').value; orientation = el.querySelector('#pxOrientation').value; page = 1; selected.clear(); search(true); };
       el.querySelector('#pxGrid').onclick = e => {
-        const b = e.target.closest('[data-px]'); if (!b) return;
+        const b = e.target.closest('button[data-px]');
+        if (!b) return;
+        e.preventDefault();
         const id = Number(b.dataset.px);
-        if (selected.has(id)) selected.delete(id); else if (selected.size < 8) selected.add(id);
+        if (selected.has(id)) selected.delete(id);
+        else if (selected.size < 8) selected.add(id);
         else { A.toast('Tu peux importer jusqu’à 8 images à la fois.'); return; }
-        render();
+
+        // Mise à jour locale : ne pas reconstruire la fenêtre ni interrompre le geste tactile.
+        const chosen = selected.has(id);
+        const card = b.closest('.px-card');
+        card?.classList.toggle('selected', chosen);
+        b.setAttribute('aria-pressed', chosen ? 'true' : 'false');
+        const check = card?.querySelector('.px-check');
+        if (chosen && !check) {
+          const mark = document.createElement('span');
+          mark.className = 'px-check';
+          mark.textContent = '✓';
+          b.appendChild(mark);
+        } else if (!chosen && check) {
+          check.remove();
+        }
+        const importButton = el.querySelector('#pxImport');
+        importButton.disabled = selected.size === 0;
+        importButton.textContent = 'Importer' + (selected.size ? ' ' + selected.size : '');
       };
       el.querySelector('#pxMore').onclick = () => { page++; search(false); };
       el.querySelector('#pxImport').onclick = importSelected;
