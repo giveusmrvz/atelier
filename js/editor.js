@@ -187,7 +187,8 @@
       }
     }
     if (E.dimGuides && selObj()) {
-      const label = Math.round(E.dimGuides.w) + ' × ' + Math.round(E.dimGuides.h) + ' px';
+      const mw = E.dimGuides.matched?.w ? '✓ ' : '', mh = E.dimGuides.matched?.h ? '✓ ' : '';
+      const label = mw + Math.round(E.dimGuides.w) + ' × ' + mh + Math.round(E.dimGuides.h) + ' px';
       c.font = '600 11px Geist Mono, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
       const w = c.measureText(label).width + 18, h = 26, b = aabb(selObj()), p = scr({ x: (b.l + b.r) / 2, y: b.t });
       A.rr(c, p.x - w / 2, p.y - 34, w, h, 13); c.fillStyle = '#A68BFF'; c.fill();
@@ -283,8 +284,8 @@
   const PT = new Map(); let G = null;
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
   function snapMove(o) {
-    const d = E.doc, th = 12 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
-    const X = [si * d.w, si * d.w + d.w / 2, (si + 1) * d.w], Y = [0, d.h / 2, d.h];
+    const d = E.doc, th = 18 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o), mx = d.w * .05, my = d.h * .05;
+    const X = [si * d.w, si * d.w + mx, si * d.w + d.w / 2, (si + 1) * d.w - mx, (si + 1) * d.w], Y = [0, my, d.h / 2, d.h - my, d.h];
     const peers = d.objs.filter(q => q !== o && !q.hid && slideOf(q) === si);
     E.guides = [];
     for (const q of peers) { const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
@@ -424,7 +425,7 @@
       const sx = [-1, 1, 1, -1][G.i], sy = [-1, -1, 1, 1][G.i]; let w = Math.max(20, lx * sx), h = Math.max(20, ly * sy);
       const uni = o.t === 'text' || (o.t === 'img' && !e.shiftKey) || (o.t === 'shape' && e.shiftKey);
       if (uni) { const k = Math.max(.05, (lx * sx * o0.w + ly * sy * o0.h) / (o0.w * o0.w + o0.h * o0.h)); w = o0.w * k; h = o0.h * k; if (o.t === 'text') o.fs = Math.max(6, o0.fs * k) }
-      const tol = 12 / Math.max(.05, V.z), peers = E.doc.objs.filter(q => q !== o && !q.hid), matched = { w: false, h: false };
+      const tol = 18 / Math.max(.05, V.z), peers = E.doc.objs.filter(q => q !== o && !q.hid && slideOf(q) === slideOf(o)), matched = { w: false, h: false };
       if (uni) {
         let best = null, bestDiff = Infinity;
         for (const q of peers) {
