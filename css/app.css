@@ -520,6 +520,10 @@ svg.i.sm{width:16px;height:16px}
 .layer-order{display:flex;flex-direction:column;gap:2px;flex:none}
 .layer-order button{width:24px;height:20px;padding:0;border:0;border-radius:6px;background:var(--soft);color:var(--mute);font-size:13px;line-height:1;cursor:pointer;touch-action:manipulation}
 .layer-order button:active{background:var(--accs);color:var(--acc)}
-.layer .grip{touch-action:none;user-select:none;-webkit-user-select:none}
+.layer{touch-action:pan-y}
+.layer .grip{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.layer .grip:active{cursor:grabbing}
 .layers{overscroll-behavior:contain;touch-action:pan-y}
-.layer.drag{opacity:.65;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.layer .layer-delete{color:#E46B61;flex:none}
+.layer .layer-delete:active{background:rgba(228,107,97,.14);color:#E46B61}
+.layer.drag{opacity:.65;box-shadow:0 6px 20px rgba(0,0,0,.18);background:var(--soft2)}
