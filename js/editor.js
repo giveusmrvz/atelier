@@ -1003,31 +1003,50 @@
   function renderLayers(el) {
     const d = E.doc, list = d.objs.slice().reverse();
     el.innerHTML = `<h3>Calques <span class="acts">${closeBtn}</span></h3>
-      <div class="layers" id="lyr">${list.map(o => `<div class="layer ${o.id === E.sel ? 'on' : ''} ${o.hid ? 'hid' : ''}" data-id="${esc(o.id)}"><span class="grip" data-grip aria-label="Déplacer le calque"><svg class="i sm"><use href="#i-grip"/></svg></span><span class="layer-order"><button type="button" data-layer-up aria-label="Monter le calque" title="Monter">↑</button><button type="button" data-layer-down aria-label="Descendre le calque" title="Descendre">↓</button></span><span class="thumb">${o.t === 'img' && o.mid ? `<img alt="" src="${esc(A.mediaById(o.mid)?.thumb || '')}" style="width:100%;height:100%;object-fit:cover">` : o.t === 'text' ? '<svg class="i sm"><use href="#i-text"/></svg>' : `<span style="width:16px;height:16px;border-radius:${o.k === 'ellipse' ? '50%' : '4px'};background:${esc(o.fill || '#ccc')}"></span>`}</span><span class="nm">${esc(nameOf(o))}<small>${typeOf(o)} · slide ${slideOf(o) + 1}</small></span><button class="btn icon ghost" data-lhid aria-label="${o.hid ? 'Afficher' : 'Masquer'}"><svg class="i sm"><use href="#i-${o.hid ? 'eye-off' : 'eye'}"/></svg></button><button class="btn icon ghost" data-llk aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button></div>`).join('') || '<p class="hint">La toile est vide.</p>'}</div>`;
+      <div class="layers" id="lyr">${list.map(o => `<div class="layer ${o.id === E.sel ? 'on' : ''} ${o.hid ? 'hid' : ''}" data-id="${esc(o.id)}"><span class="grip" data-grip aria-label="Déplacer le calque"><svg class="i sm"><use href="#i-grip"/></svg></span><span class="layer-order"><button type="button" data-layer-up aria-label="Monter le calque" title="Monter">↑</button><button type="button" data-layer-down aria-label="Descendre le calque" title="Descendre">↓</button></span><span class="thumb">${o.t === 'img' && o.mid ? `<img alt="" src="${esc(A.mediaById(o.mid)?.thumb || '')}" style="width:100%;height:100%;object-fit:cover">` : o.t === 'text' ? '<svg class="i sm"><use href="#i-text"/></svg>' : `<span style="width:16px;height:16px;border-radius:${o.k === 'ellipse' ? '50%' : '4px'};background:${esc(o.fill || '#ccc')}"></span>`}</span><span class="nm">${esc(nameOf(o))}<small>${typeOf(o)} · slide ${slideOf(o) + 1}</small></span><button class="btn icon ghost" data-lhid aria-label="${o.hid ? 'Afficher' : 'Masquer'}"><svg class="i sm"><use href="#i-${o.hid ? 'eye-off' : 'eye'}"/></svg></button><button class="btn icon ghost" data-llk aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button>${o.t === 'img' ? '<button class="btn icon ghost layer-delete" data-ldel aria-label="Supprimer la photo du projet" title="Supprimer"><svg class="i sm"><use href="#i-trash"/></svg></button>' : ''}</div>`).join('') || '<p class="hint">La toile est vide.</p>'}</div>`;
     el.querySelector('[data-a="close"]').onclick = () => { E.panel = E.sel ? 'props' : null; refreshAll() };
     const lyr = el.querySelector('#lyr');
     lyr.onclick = e => {
       const row = e.target.closest('.layer'); if (!row) return; const o = d.objs.find(x => x.id === row.dataset.id);
       if (e.target.closest('[data-lhid]')) { o.hid = !o.hid; if (o.hid && E.sel === o.id) E.sel = null; commit(); refreshAll(); return }
       if (e.target.closest('[data-llk]')) { o.lk = !o.lk; commit(); refreshAll(); return }
+      if (e.target.closest('[data-ldel]')) {
+        d.objs = d.objs.filter(x => x.id !== o.id);
+        if (E.sel === o.id) E.sel = null;
+        E.ms = (E.ms || []).filter(id => id !== o.id); E.multi = E.ms.length > 1;
+        commit(); refreshAll(); draw(); return;
+      }
       if (e.target.closest('[data-layer-up]') || e.target.closest('[data-layer-down]')) { const idx = d.objs.findIndex(x => x.id === o.id), dir = e.target.closest('[data-layer-up]') ? 1 : -1, next = idx + dir; if (next >= 0 && next < d.objs.length) { [d.objs[idx], d.objs[next]] = [d.objs[next], d.objs[idx]]; commit(); refreshAll() } return }
       if (e.target.closest('[data-grip]')) return;
       E.sel = o.id; E.crop = false; if (E.view === 'slide') goSlide(slideOf(o)); refreshAll();
     };
     let drag = null;
+    const finishDrag = () => {
+      if (!drag) return;
+      drag.row.classList.remove('drag');
+      const ids = [...lyr.querySelectorAll('.layer')].map(r => r.dataset.id).reverse();
+      const byId = new Map(d.objs.map(o => [o.id, o]));
+      const reordered = ids.map(id => byId.get(id)).filter(Boolean);
+      if (reordered.length === d.objs.length) { d.objs = reordered; commit(); draw() }
+      drag = null;
+    };
     lyr.onpointerdown = e => {
-      const g = e.target.closest('[data-grip]'); if (!g) return; e.preventDefault();
-      const row = g.closest('.layer'); drag = { id: row.dataset.id, row }; row.classList.add('drag'); lyr.setPointerCapture(e.pointerId);
+      const grip = e.target.closest('[data-grip]'); if (!grip) return;
+      const row = grip.closest('.layer'); if (!row) return;
+      e.preventDefault(); e.stopPropagation();
+      drag = { id: row.dataset.id, row, pointerId: e.pointerId };
+      row.classList.add('drag');
+      try { grip.setPointerCapture(e.pointerId) } catch (_) {}
     };
     lyr.onpointermove = e => {
-      if (!drag) return; e.preventDefault(); const rows = [...lyr.querySelectorAll('.layer')], over = rows.find(r => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom });
-      if (over && over !== drag.row) { const b = over.getBoundingClientRect(); lyr.insertBefore(drag.row, e.clientY < b.top + b.height / 2 ? over : over.nextSibling) }
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      e.preventDefault();
+      const rows = [...lyr.querySelectorAll('.layer')].filter(row => row !== drag.row);
+      const over = rows.find(row => { const b = row.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom });
+      if (over) { const b = over.getBoundingClientRect(); lyr.insertBefore(drag.row, e.clientY < b.top + b.height / 2 ? over : over.nextSibling) }
     };
-    lyr.onpointerup = () => {
-      if (!drag) return; drag.row.classList.remove('drag');
-      const ids = [...lyr.querySelectorAll('.layer')].map(r => r.dataset.id).reverse(); const m = new Map(d.objs.map(o => [o.id, o]));
-      const nw = ids.map(i => m.get(i)).filter(Boolean); if (nw.length === d.objs.length) { d.objs = nw; commit(); draw() } drag = null;
-    };
+    lyr.onpointerup = e => { if (!drag || e.pointerId !== drag.pointerId) return; finishDrag() };
+    lyr.onpointercancel = finishDrag;
   }
 
   /* ---------- barre des slides ---------- */
