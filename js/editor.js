@@ -667,7 +667,7 @@
   /* ---------- outils ---------- */
   $('.tools').onclick = e => {
     const b = e.target.closest('[data-tool]'); if (!b || !E.doc) return; const t = b.dataset.tool;
-    if (t === 'photo') A.pop(b, [{ label: 'Mes photos', fn: () => A.openLibrary(addPhotos) }, { label: 'Grille photo', fn: openGrids }, { label: 'Photos libres de droits', fn: openFreePhotos }, { label: 'Coller une image', fn: pasteImage }], 'right');
+    if (t === 'photo') A.pop(b, [{ label: 'Mes photos', fn: () => A.openLibrary(addPhotos) }, { label: 'Grille photo', fn: openGrids }, { label: 'Explorer Pixabay', fn: () => A.openPixabay(ids => { if (ids.length) addPhotos(ids) }) }, { label: 'Coller une image', fn: pasteImage }], 'right');
     if (t === 'text') { const st = A.space().styles || []; A.pop(b, [...(st.length ? [{ head: 'Styles de ' + A.space().name }, ...st.map(s => ({ html: `<span style="font:${s.fw} 15px '${esc(s.ff)}'">${esc(s.name)}</span>`, fn: () => addText(null, s) })), '-'] : []), { html: '<b style="font:800 18px Geist">Titre</b>', fn: () => addText('title') }, { html: '<b style="font:600 15px Geist">Sous-titre</b>', fn: () => addText('sub') }, { label: 'Paragraphe', fn: () => addText('body') }, { label: 'Liste à puces', fn: () => { addText('body'); const o = selObj(); if (o) { o.list = 'bullet'; o.text = 'Premier point\nDeuxième point\nTroisième point'; commit(); refreshAll() } } }, '-', { label: 'Blocs de titre…', fn: openTitleBlocks }], 'right') }
     if (t === 'shape') openElements();
     if (t === 'bg') { E.sel = null; E.ms = []; E.multi = false; E.crop = false; E.panel = E.panel === 'doc' ? null : 'doc'; refreshAll() }
