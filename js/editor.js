@@ -259,7 +259,7 @@
       const a = aabb(peers[i]), b = aabb(peers[j]);
       if (overlaps(a.t, a.b, b.t, b.b)) {
         const [left, right] = a.l <= b.l ? [a, b] : [b, a], gap = right.l - left.r;
-        if (gap >= -th && gap < d.w * .5) for (const target of [left.l - gap - (bx.r - bx.l), right.r + gap]) {
+        if (gap >= -th && gap < d.w * .5) for (const target of [left.r + gap, right.l - gap - (bx.r - bx.l)]) {
           const delta = target - bx.l; if (Math.abs(delta) < th && (bdx == null || Math.abs(delta) < Math.abs(bdx))) { bdx = delta; gx = target }
         }
       }
