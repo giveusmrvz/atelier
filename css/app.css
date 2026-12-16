@@ -563,3 +563,9 @@ svg.i.sm{width:16px;height:16px}
   .edtl .ptitle{flex:1;min-width:0;width:auto}
   .edtl .ed-avatar{position:absolute;right:222px;top:9px;margin:0}
 }
+
+@media(max-width:760px){
+  .slidebar{width:calc(100% - 16px)}
+  .slidebar .strip{flex:1 1 0;max-width:none}
+  .slidebar .sadd{flex:0 0 40px}
+}
