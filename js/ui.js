@@ -288,10 +288,10 @@
   };
 
   /* ---------- compte ---------- */
-  $('#meBtn').onclick = async e => {
+  A.openAccountMenu = async anchor => {
     const userId = S.user?.id; if (!userId) { A.showAuth('login'); return }
     const left = await Store.pending(userId);
-    A.pop(e.currentTarget, [
+    A.pop(anchor, [
       { head: S.user?.email || '' },
       { head: !S.online ? 'Hors ligne : synchronisation à la prochaine connexion' : left ? `${left} élément(s) à synchroniser` : 'Tout est synchronisé' },
       '-',
@@ -308,6 +308,8 @@
       } }
     ]);
   };
+  $('#meBtn').onclick = e => A.openAccountMenu(e.currentTarget);
+  $('#edMeBtn').onclick = e => A.openAccountMenu(e.currentTarget);
   let deferredInstall = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e });
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
