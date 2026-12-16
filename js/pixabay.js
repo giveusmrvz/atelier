@@ -1,0 +1,134 @@
+/* Atelier - recherche d'images Pixabay */
+(function (A) {
+  'use strict';
+  const cachePrefix = 'atelier.pixabay.cache.';
+  const cacheTTL = 24 * 60 * 60 * 1000;
+  const esc = A.esc;
+
+  function readCache(key) {
+    try {
+      const value = JSON.parse(localStorage.getItem(cachePrefix + key) || 'null');
+      if (value && Date.now() - value.at < cacheTTL) return value.data;
+    } catch (e) {}
+    return null;
+  }
+  function writeCache(key, data) {
+    try { localStorage.setItem(cachePrefix + key, JSON.stringify({ at: Date.now(), data })); } catch (e) {}
+  }
+
+  A.openPixabay = onImported => {
+    let q = '', type = 'all', orientation = 'all', page = 1, hits = [], selected = new Set(), busy = false, total = 0;
+    const render = (state = '') => {
+      const cards = hits.map(hit => {
+        const chosen = selected.has(hit.id);
+        const title = String(hit.tags || 'Image').split(',').slice(0, 2).join(', ');
+        return `<div class="px-card ${chosen ? 'selected' : ''}" data-card="${hit.id}">
+          <button type="button" data-px="${hit.id}" style="display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
+            <img src="${esc(hit.previewURL)}" alt="${esc(title)}" loading="lazy">
+            ${chosen ? '<span class="px-check">✓</span>' : ''}
+            <span class="px-meta"><b>${esc(title)}</b>Par ${esc(hit.user || 'Pixabay')}</span>
+          </button>
+          <a href="${esc(hit.pageURL)}" target="_blank" rel="noopener noreferrer" class="px-meta" style="display:block;text-decoration:underline">Voir sur Pixabay</a>
+        </div>`;
+      }).join('');
+      const el = A.modal(`<div class="mhead"><h2>Explorer Pixabay</h2><button class="btn icon ghost" id="pxClose" aria-label="Fermer">×</button></div>
+        <form class="px-tools" id="pxForm">
+          <input id="pxQuery" type="search" maxlength="100" placeholder="Rechercher une image…" value="${esc(q)}" aria-label="Mots-clés">
+          <select id="pxType" aria-label="Type d’image">
+            <option value="all" ${type === 'all' ? 'selected' : ''}>Tous les types</option>
+            <option value="photo" ${type === 'photo' ? 'selected' : ''}>Photos</option>
+            <option value="illustration" ${type === 'illustration' ? 'selected' : ''}>Illustrations</option>
+            <option value="vector" ${type === 'vector' ? 'selected' : ''}>Vecteurs</option>
+          </select>
+          <select id="pxOrientation" aria-label="Orientation">
+            <option value="all" ${orientation === 'all' ? 'selected' : ''}>Toutes orientations</option>
+            <option value="horizontal" ${orientation === 'horizontal' ? 'selected' : ''}>Horizontale</option>
+            <option value="vertical" ${orientation === 'vertical' ? 'selected' : ''}>Verticale</option>
+          </select>
+          <button class="btn primary" type="submit" ${busy ? 'disabled' : ''}>Rechercher</button>
+        </form>
+        <div class="px-credit">Images fournies par <b>Pixabay</b>. Sélectionne les visuels à importer dans ta bibliothèque.</div>
+        <div class="px-grid" id="pxGrid">${state ? `<div class="px-state">${esc(state)}</div>` : cards || '<div class="px-state">Saisis un mot-clé pour commencer.</div>'}</div>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <span class="muted" id="pxCount">${hits.length ? hits.length + ' résultats' : ''}</span>
+          <div style="display:flex;gap:8px">
+            <button class="btn" id="pxMore" ${hits.length && hits.length < total && !busy ? '' : 'hidden'}>Voir plus</button>
+            <button class="btn primary" id="pxImport" ${selected.size ? '' : 'disabled'}>Importer ${selected.size ? selected.size : ''}</button>
+          </div>
+        </div>`, 'wide tall');
+      el.querySelector('#pxClose').onclick = A.closeModal;
+      el.querySelector('#pxForm').onsubmit = e => { e.preventDefault(); q = el.querySelector('#pxQuery').value.trim(); type = el.querySelector('#pxType').value; orientation = el.querySelector('#pxOrientation').value; page = 1; selected.clear(); search(true); };
+      el.querySelector('#pxGrid').onclick = e => {
+        const b = e.target.closest('[data-px]'); if (!b) return;
+        const id = Number(b.dataset.px);
+        if (selected.has(id)) selected.delete(id); else if (selected.size < 8) selected.add(id);
+        else { A.toast('Tu peux importer jusqu’à 8 images à la fois.'); return; }
+        render();
+      };
+      el.querySelector('#pxMore').onclick = () => { page++; search(false); };
+      el.querySelector('#pxImport').onclick = importSelected;
+      const count = el.querySelector('#pxCount');
+      if (count && total) count.textContent = `${hits.length} sur ${total} images`;
+    };
+
+    async function search(reset) {
+      if (!q || busy) return;
+      busy = true;
+      if (reset) { hits = []; total = 0; render('Recherche en cours…'); }
+      else render('Chargement…');
+      const key = encodeURIComponent([q.toLowerCase(), type, orientation, page].join('|'));
+      let data = readCache(key);
+      if (!data) {
+        try {
+          const { data: result, error } = await A.sb.functions.invoke('pixabay-search', {
+            body: { q, image_type: type, orientation, page },
+          });
+          if (error) throw error;
+          if (!result || result.error) throw new Error(result?.error || 'Réponse invalide du serveur.');
+          data = result; writeCache(key, data);
+        } catch (e) {
+          busy = false;
+          render(e.message || 'Impossible de contacter Pixabay. Vérifie que la fonction Supabase est déployée.');
+          return;
+        }
+      }
+      hits = reset ? (data.hits || []) : hits.concat(data.hits || []);
+      total = Number(data.totalHits || 0);
+      busy = false;
+      render();
+    }
+
+    async function importSelected() {
+      if (busy || !selected.size) return;
+      busy = true;
+      const el = A.modal('<div class="mhead"><h2>Import des images</h2></div><p class="muted">Téléchargement des images sélectionnées…</p><div class="prog"><i></i></div>', 'wide');
+      const ids = [...selected];
+      const files = [];
+      for (let i = 0; i < ids.length; i++) {
+        const hit = hits.find(item => item.id === ids[i]);
+        if (!hit) continue;
+        try {
+          const response = await fetch(hit.largeImageURL || hit.webformatURL);
+          if (!response.ok) throw new Error('Téléchargement impossible');
+          const blob = await response.blob();
+          files.push(new File([blob], `pixabay-${hit.id}.jpg`, { type: blob.type || 'image/jpeg' }));
+        } catch (e) {
+          console.warn('Pixabay image download failed', hit.id, e);
+        }
+      }
+      if (!files.length) {
+        busy = false;
+        A.closeModal();
+        A.toast('Aucune image n’a pu être téléchargée.');
+        return;
+      }
+      await A.importFiles(files);
+      busy = false;
+      A.closeModal();
+      A.toast(`${files.length} image${files.length > 1 ? 's' : ''} importée${files.length > 1 ? 's' : ''} dans ta bibliothèque.`);
+      onImported?.();
+    }
+
+    render();
+  };
+})(window.A);
