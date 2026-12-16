@@ -55,7 +55,7 @@
             <button class="btn" id="pxMore" ${hits.length && hits.length < total && !busy ? '' : 'hidden'}>Voir plus</button>
             <button class="btn primary" id="pxImport" ${selected.size ? '' : 'disabled'}>Importer ${selected.size ? selected.size : ''}</button>
           </div>
-        </div>`, 'wide tall');
+        </div>`, 'wide tall pixabay-sheet');
       el.querySelector('#pxClose').onclick = A.closeModal;
       el.querySelector('#pxForm').onsubmit = e => { e.preventDefault(); q = el.querySelector('#pxQuery').value.trim(); type = el.querySelector('#pxType').value; orientation = el.querySelector('#pxOrientation').value; page = 1; selected.clear(); search(true); };
       el.querySelector('#pxGrid').onclick = e => {
