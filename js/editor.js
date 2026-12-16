@@ -1257,12 +1257,12 @@
     const k = o.id + (o.mid ? 1 : 0) + o.lk; const same = bar.dataset.k === k && !bar.hidden;
     let b = '';
     const dot = col => `<span class="cdot" style="background:${esc(col || '#fff')}"></span>`, I = (c, ic, l) => `<button class="ic" data-c="${c}" aria-label="${l}">${ic}</button>`;
-    const more = I('more', IC('sliders'), 'Réglages'), del = `<button class="ic del" data-c="del" aria-label="Supprimer">${IC('trash')}</button>`;
+    const more = I('more', IC('sliders'), 'Réglages'), multi = I('multi', IC('layers'), 'Sélection multiple'), del = `<button class="ic del" data-c="del" aria-label="Supprimer">${IC('trash')}</button>`;
     if (o.lk) b = `<button class="main" data-c="unlock">${IC('unlock')}Déverrouiller</button>`;
-    else if (o.t === 'text') b = `<button class="main" data-c="edit">Modifier</button>${I('font', `<b class="aa" style="font-family:'${esc(o.ff)}'">Aa</b>`, 'Police')}${I('col', dot(o.col), 'Couleur')}${I('fx', IC('wand'), 'Effets')}${more}${del}`;
-    else if (o.t === 'img' && !o.mid) b = `<button class="main" data-c="pick">${IC('plus')}Photo</button>${more}${del}`;
-    else if (o.t === 'img') b = `<button class="main" data-c="crop">${IC('crop')}Recadrer</button>${I('flt', IC('wand'), 'Filtres')}${I('pick', IC('image'), 'Remplacer')}${more}${del}`;
-    else b = `<button class="main" data-c="col">${dot(o.fill)}Couleur</button>${more}${del}`;
+    else if (o.t === 'text') b = `<button class="main" data-c="edit">Modifier</button>${I('font', `<b class="aa" style="font-family:'${esc(o.ff)}'">Aa</b>`, 'Police')}${I('col', dot(o.col), 'Couleur')}${I('fx', IC('wand'), 'Effets')}${more}${multi}${del}`;
+    else if (o.t === 'img' && !o.mid) b = `<button class="main" data-c="pick">${IC('plus')}Photo</button>${more}${multi}${del}`;
+    else if (o.t === 'img') b = `<button class="main" data-c="crop">${IC('crop')}Recadrer</button>${I('flt', IC('wand'), 'Filtres')}${I('pick', IC('image'), 'Remplacer')}${more}${multi}${del}`;
+    else b = `<button class="main" data-c="col">${dot(o.fill)}Couleur</button>${more}${multi}${del}`;
     bar.innerHTML = b; bar.dataset.k = k;
     if (!same) { bar.hidden = true; bar.offsetWidth; bar.hidden = false; bar.scrollLeft = 0 }
   }
