@@ -354,12 +354,12 @@
       }
     }
     const hs = hits(p);
-    let t = hs[0] || null, cycled = false;
+    let t = hs[0] || null, cycled = false, selectedTextDoubleTap = false;
     if (hs.length > 1) {
       const now = Date.now(), ids = hs.map(x => x.id), key = ids.join('|');
       const sameSpot = lastHitCycle && lastHitCycle.key === key && now - lastHitCycle.time < 1200 &&
         Math.hypot(lp.x - lastHitCycle.x, lp.y - lastHitCycle.y) <= (e.pointerType === 'touch' ? 34 : 14);
-      const selectedTextDoubleTap = sameSpot && E.sel === lastHitCycle.id && E.doc.objs.some(x => x.id === E.sel && x.t === 'text') && now - lastHitCycle.time < 320;
+      selectedTextDoubleTap = sameSpot && E.sel === lastHitCycle.id && E.doc.objs.some(x => x.id === E.sel && x.t === 'text') && now - lastHitCycle.time < 320;
       if (selectedTextDoubleTap) t = hs.find(x => x.id === E.sel) || t;
       if (e.altKey || (sameSpot && !selectedTextDoubleTap)) {
         const current = hs.findIndex(x => x.id === E.sel);
@@ -378,7 +378,6 @@
     if (t && (e.shiftKey || E.multi)) { if (e.pointerType === 'mouse') { toggleMulti(t); G = { m: 'dead' }; return } G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tapMulti: t }; return }
     if (t && isMulti() && E.ms.includes(t.id) && !E.multi) { const list = selSet(); G = { m: 'mmove', list, o0s: list.map(clone), p0: p, lp, moved: false }; return }
     if (e.altKey && hs.length > 1 && o) { const k = hs.indexOf(o); t = hs[(k + 1) % hs.length] }
-    else if (o && hs.includes(o) && e.pointerType !== 'mouse') t = o; // au doigt, on garde la sélection courante
     if (t && e.pointerType !== 'mouse' && t.id !== E.sel) { G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tap: t }; return }
     if (t && E.view === 'slide' && slideAt(p) !== E.cur && slideAt(p) != null) { G = { m: 'swipe', lp, pd: p, vx: V.x, vy: V.y, moved: false }; return }
     if (t) {
