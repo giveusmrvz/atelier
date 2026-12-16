@@ -1375,6 +1375,7 @@
     lyr.addEventListener('pointerup', e => { if (drag?.kind === 'pointer' && drag.pointerId === e.pointerId) finishDrag(); if (pointerPending?.pointerId === e.pointerId) pointerPending = null });
     lyr.addEventListener('pointercancel', e => { if (drag?.kind === 'pointer' && drag.pointerId === e.pointerId) finishDrag(); if (pointerPending?.pointerId === e.pointerId) pointerPending = null });
     const touchFor = (list, id) => [...list].find(t => t.identifier === id);
+    let touchSessionId = null;
     const clearTouchPending = () => { if (touchPending?.timer) clearTimeout(touchPending.timer); touchPending = null };
     const onTouchMove = e => {
       const t = drag?.kind === 'touch' ? touchFor(e.touches, drag.pointerId) : touchPending ? touchFor(e.touches, touchPending.pointerId) : null; if (!t) return;
@@ -1382,13 +1383,14 @@
       if (touchPending && Math.hypot(t.clientX - touchPending.x, t.clientY - touchPending.y) > 9) clearTouchPending();
     };
     const onTouchEnd = e => {
-      const ended = drag?.kind === 'touch' ? touchFor(e.changedTouches, drag.pointerId) : touchPending ? touchFor(e.changedTouches, touchPending.pointerId) : null; if (!ended) return;
+      const ended = touchFor(e.changedTouches, touchSessionId); if (!ended) return;
       if (drag?.kind === 'touch') finishDrag(); else clearTouchPending();
+      touchSessionId = null;
       document.removeEventListener('touchmove', onTouchMove); document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
     };
     lyr.addEventListener('touchstart', e => {
       if (!A.isMobile() || e.touches.length !== 1 || e.target.closest('button')) return;
-      const row = e.target.closest('.layer'); if (!row) return; const t = e.touches[0]; clearTouchPending();
+      const row = e.target.closest('.layer'); if (!row) return; const t = e.touches[0]; clearTouchPending(); touchSessionId = t.identifier;
       touchPending = { row, pointerId: t.identifier, x: t.clientX, y: t.clientY, timer: null }; const pending = touchPending;
       pending.timer = setTimeout(() => { if (touchPending !== pending) return; touchPending = null; startDrag(row, pending.x, pending.y, 'touch', pending.pointerId) }, 300);
       document.addEventListener('touchmove', onTouchMove, { passive: false }); document.addEventListener('touchend', onTouchEnd); document.addEventListener('touchcancel', onTouchEnd);
