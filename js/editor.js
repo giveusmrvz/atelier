@@ -118,10 +118,11 @@
   function goSlide(i, smooth = true) {
     const d = E.doc; i = clamp(i, 0, d.n - 1); E.cur = i; renderSlides();
     if (E.view !== 'slide') { const a = area(); V.x = a.x + a.w / 2 - (i + .5) * d.w * V.z; draw(); return }
-    const a = area(), tz = Math.min(a.w / d.w, a.h / d.h) * .94, tx = a.x + (a.w - d.w * tz) / 2 - i * d.w * tz, ty = a.y + (a.h - d.h * tz) / 2 + 8;
+    const a = area(), tz = V.z > 0 ? V.z : Math.min(a.w / d.w, a.h / d.h) * .94;
+    const tx = a.x + (a.w - d.w * tz) / 2 - i * d.w * tz, ty = a.y + (a.h - d.h * tz) / 2 + 8;
     if (!smooth) { V.x = tx; V.y = ty; V.z = tz; draw(); updZoom(); return }
-    cancelAnimationFrame(anim); const x0 = V.x, y0 = V.y, z0 = V.z, t0 = performance.now();
-    const step = t => { const k = Math.min(1, (t - t0) / 320), e = 1 - Math.pow(1 - k, 3); V.x = x0 + (tx - x0) * e; V.y = y0 + (ty - y0) * e; V.z = z0 + (tz - z0) * e; draw(); if (k < 1) anim = requestAnimationFrame(step) };
+    cancelAnimationFrame(anim); const x0 = V.x, y0 = V.y, t0 = performance.now();
+    const step = t => { const k = Math.min(1, (t - t0) / 260), e = 1 - Math.pow(1 - k, 3); V.x = x0 + (tx - x0) * e; V.y = y0 + (ty - y0) * e; V.z = tz; draw(); if (k < 1) anim = requestAnimationFrame(step) };
     anim = requestAnimationFrame(step);
   }
   A.goSlide = goSlide;
@@ -321,7 +322,7 @@
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp); if (G.m === 'dead') return;
     if (G.m === 'pinch' || G.m === 'pinchcrop' || G.m === 'pinchobj') {
       if (PT.size < 2) return; const [a, b] = [...PT.values()], dd = Math.hypot(a.x - b.x, a.y - b.y);
-      if (G.m === 'pinchcrop') { G.o.z = clamp(G.z0 * dd / G.d0, 1, 4); draw(); return }
+      if (G.m === 'pinchcrop') { G.o.z = clamp(G.z0 * dd / G.d0, 1, 24); draw(); return }
       if (G.m === 'pinchobj' && G.list) {
         const k = Math.max(.08, dd / G.d0), cx0 = G.cx, cy0 = G.cy;
         G.list.forEach((o, i) => { const o0 = G.o0s[i]; o.w = o0.w * k; o.h = o0.h * k; if (o.t === 'text') o.fs = Math.max(6, o0.fs * k); const ccx = cx0 + (o0.x + o0.w / 2 - cx0) * k, ccy = cy0 + (o0.y + o0.h / 2 - cy0) * k; o.x = ccx - o.w / 2; o.y = ccy - o.h / 2 });
@@ -364,7 +365,6 @@
     if (G.m === 'pinch' && PT.size <= 1) {
       const d = E.doc, a = area(), zs = Math.min(a.w / d.w, a.h / d.h) * .94;
       if (E.view === 'slide' && V.z < zs * .85) { if (isDesign()) goSlide(0); else { const c = clamp(Math.floor(((cv.clientWidth / 2 - V.x) / V.z) / d.w), 0, d.n - 1); E.cur = c; setView('canvas'); fit(true); A.toast('Vue d’ensemble'); } G = PT.size ? { m: 'dead' } : null; return }
-      if (E.view === 'canvas' && A.isMobile() && V.z > zs * .9) { const c = clamp(Math.floor(((cv.clientWidth / 2 - V.x) / V.z) / d.w), 0, d.n - 1); setView('slide', true); goSlide(c); G = PT.size ? { m: 'dead' } : null; return }
     }
     if (G.m === 'pinchobj' && G.list) { G.list.forEach(m => { if (m.t === 'text') m.fs = Math.round(m.fs * 10) / 10 }); commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'mmove') { if (G.moved) commit(); E.guides = []; G = null; draw(); return }
@@ -1060,10 +1060,11 @@
     const d = E.doc; if (!d) return; const bar = $('#slidebar');
     const sameCount = bar.querySelectorAll('.sthumb').length === d.n;
     if (!sameCount) {
-      bar.innerHTML = `<div class="strip">${Array.from({ length: d.n }, (_, i) => `<button class="sthumb" data-s="${i}" aria-label="Slide ${i + 1}"><canvas></canvas><span>${i + 1}</span></button>`).join('')}</div><button class="sadd" data-sa="add" aria-label="Ajouter une slide" ${d.n >= 20 ? 'disabled' : ''}>+</button><span class="vsep hide-sm"></span><div class="zoom"><button class="btn icon ghost sm" id="zOut" aria-label="Dézoomer">−</button><span id="zLbl"></span><button class="btn icon ghost sm" id="zIn" aria-label="Zoomer">+</button><button class="btn ghost sm" id="zFit">Ajuster</button></div>`;
+      bar.innerHTML = `<div class="strip">${Array.from({ length: d.n }, (_, i) => `<button class="sthumb" data-s="${i}" aria-label="Slide ${i + 1}"><canvas></canvas><span>${i + 1}</span></button>`).join('')}</div><button class="sadd" data-sa="add" aria-label="Ajouter une slide" ${d.n >= 20 ? 'disabled' : ''}>+</button><span class="vsep hide-sm"></span><div class="zoom"><button class="btn icon ghost sm" id="zOut" aria-label="Dézoomer">−</button><span id="zLbl"></span><button class="btn icon ghost sm" id="zIn" aria-label="Zoomer">+</button><button class="btn ghost sm" id="zFit">Ajuster</button><button class="btn ghost sm" id="zDel" title="Supprimer la slide actuelle">Supprimer</button></div>`;
       $('#zIn').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1.25);
       $('#zOut').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, .8);
       $('#zFit').onclick = () => fit(true);
+      $('#zDel').onclick = () => delSlide(E.cur);
       renderThumbs(); updZoom();
     }
     bar.querySelectorAll('.sthumb').forEach((b, i) => b.classList.toggle('on', i === E.cur));
@@ -1085,9 +1086,16 @@
   function moveSlide(i, dir) { const d = E.doc, w = d.w, j = i + dir; for (const o of d.objs) { const s = slideOf(o); if (s === i) o.x += dir * w; else if (s === j) o.x -= dir * w } E.cur = j; commit(); renderSlides(); goSlide(j, false); renderThumbs() }
   function dupSlide(i) { const d = E.doc, w = d.w, src = d.objs.filter(o => slideOf(o) === i); for (const o of d.objs) if (slideOf(o) > i) o.x += w; d.objs.push(...src.map(o => ({ ...clone(o), id: uid(), x: o.x + w }))); d.n++; commit(); renderSlides(); goSlide(i + 1) }
   async function delSlide(i) {
-    if (!await A.ask(`Supprimer la slide ${i + 1} ?`, 'Les éléments centrés sur cette slide seront supprimés. Tu peux annuler ensuite avec ↶.', 'Supprimer', 1)) return;
-    const d = E.doc, w = d.w; d.objs = d.objs.filter(o => slideOf(o) !== i); for (const o of d.objs) if (slideOf(o) > i) o.x -= w; d.n--;
-    if (!selObj()) E.sel = null; commit(); renderSlides(); goSlide(Math.min(i, d.n - 1), false); refreshAll();
+    const d = E.doc; if (!d || d.n <= 1 || i < 0 || i >= d.n) return;
+    if (!await A.ask(`Supprimer la slide ${i + 1} ?`, 'Les éléments de cette slide seront supprimés. Cette action peut être annulée avec ↶.', 'Supprimer', 1)) return;
+    const w = d.w, removed = d.objs.filter(o => slideOf(o) === i).map(o => o.id), removedSet = new Set(removed);
+    d.objs = d.objs.filter(o => !removedSet.has(o.id));
+    for (const o of d.objs) if (slideOf({ ...o, x: o.x + w }) > i) o.x -= w;
+    d.n--;
+    if (removedSet.has(E.sel)) E.sel = null;
+    E.ms = (E.ms || []).filter(id => !removedSet.has(id)); E.multi = E.ms.length > 1;
+    E.cur = E.cur > i ? E.cur - 1 : E.cur === i ? Math.min(i, d.n - 1) : E.cur;
+    commit(); renderSlides(); renderThumbs(); goSlide(E.cur, false); refreshAll();
   }
 
   A.on('space', () => { if (E.doc) renderInsp() });
