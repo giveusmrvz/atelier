@@ -141,14 +141,19 @@
   };
   $('#authForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const email = $('#authEmail').value.trim(), password = $('#authPwd').value, go = $('#authGo');
+    const email = $('#authEmail').value.trim().toLowerCase(), password = $('#authPwd').value, go = $('#authGo');
     go.disabled = true;
     try {
-      if (authMode === 'login') { const { error } = await A.sb.auth.signInWithPassword({ email, password }); if (error) throw error }
+      if (authMode === 'login') {
+        const { error } = await A.sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        await A.start();
+      }
       else if (authMode === 'signup') {
         const { data, error } = await A.sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
         if (error) throw error;
         if (!data.session) A.showAuth('login', 'Compte créé. Ouvre l’e-mail de confirmation que tu viens de recevoir, puis connecte-toi ici.');
+        else await A.start();
       } else if (authMode === 'forgot') {
         const { error } = await A.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
         if (error) throw error; A.showAuth('login', 'Si un compte existe pour cet e-mail, un lien vient d’être envoyé.');
