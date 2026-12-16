@@ -545,6 +545,10 @@
     const d = E.doc, selected = selObj(), s = clamp(targetSlide, 0, d.n - 1);
     const media = [...new Set(ids)].map(A.mediaById).filter(m => m && m.w > 0 && m.h > 0);
     if (!media.length) return;
+    if (media.length === 1 && selected?.t === 'img' && selected.mid && slideOf(selected) === s) {
+      selected.mid = media[0].id; selected.ox = 0; selected.oy = 0; selected.z = 1; selected.rad = 0;
+      E.cur = s; commit(); refreshAll(); renderThumbs(); return;
+    }
     const margin = Math.min(d.w, d.h) * .045, gap = Math.min(d.w, d.h) * .018;
     const frames = d.objs.filter(o => o.t === 'img' && !o.mid && slideOf(o) === s);
     if (selected && selected.t === 'img' && !selected.mid && slideOf(selected) === s) {
