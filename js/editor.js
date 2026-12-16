@@ -248,6 +248,10 @@
       }
       c.restore();
     }
+    if (G?.m === 'selectbox' && G.p0 && G.p1) {
+      const p0 = scr(G.p0), p1 = scr(G.p1), x = Math.min(p0.x, p1.x), y = Math.min(p0.y, p1.y), w = Math.abs(p1.x - p0.x), h = Math.abs(p1.y - p0.y);
+      c.save(); c.fillStyle = 'rgba(166,139,255,.13)'; c.strokeStyle = '#A68BFF'; c.lineWidth = 1.5; c.setLineDash([6, 4]); c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h); c.restore();
+    }
     if (isMulti()) {
       const list = selSet(); c.save(); c.strokeStyle = '#A68BFF'; c.lineWidth = 1.5; c.setLineDash([4, 4]);
       for (const m of list) { const cs = corners(m).map(scr); c.beginPath(); cs.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); c.stroke() }
@@ -392,7 +396,7 @@
       }
     } else lastHitCycle = null;
     clearTimeout(lpTimer);
-    if (t && e.pointerType === 'touch' && !E.multi) lpTimer = setTimeout(() => { if (G && !G.moved && PT.size === 1) { if (E.sel !== t.id) { E.sel = null; E.ms = [] } E.multi = true; toggleMulti(t); A.buzz?.(25); A.toast('Sélection multiple : touche d’autres éléments'); G = { m: 'dead' } } }, 480);
+    if (t && e.pointerType === 'touch' && !E.multi) lpTimer = setTimeout(() => { if (G && !G.moved && PT.size === 1) { if (E.sel !== t.id) { E.sel = null; E.ms = [] } E.multi = true; toggleMulti(t); A.buzz?.(25); A.toast('Sélection multiple : encadre les éléments ou touche-les pour les ajouter.'); G = { m: 'dead' } } }, 480);
     if (t && (e.shiftKey || E.multi)) { if (e.pointerType === 'mouse') { toggleMulti(t); G = { m: 'dead' }; return } G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tapMulti: t }; return }
     if (t && isMulti() && E.ms.includes(t.id) && !E.multi) { const list = selSet(); G = { m: 'mmove', list, o0s: list.map(clone), p0: p, lp, moved: false }; return }
     if (e.altKey && hs.length > 1 && o) { const k = hs.indexOf(o); t = hs[(k + 1) % hs.length] }
@@ -402,6 +406,11 @@
       const now = Date.now(), dbl = selectedTextDoubleTap || (!cycled && t.id === E.sel && now - lastTap < 320); lastTap = now;
       if (t.id !== E.sel) select(t.id);
       G = { m: 'move', o: t, o0: clone(t), p0: p, lp, moved: false, dbl, wasSel: t.id === E.sel }; return;
+    }
+    if (E.multi) {
+      const si = slideAt(p);
+      G = { m: 'selectbox', lp, p0: p, p1: p, slide: si == null ? visSlide() : si, moved: false };
+      return;
     }
     G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false };
   });
@@ -437,6 +446,10 @@
     if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) { G.moved = true; clearTimeout(lpTimer) }
     if (G.m === 'pan') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
     if (G.m === 'swipe') { if (G.moved) { V.x = G.vx + (lp.x - G.lp.x); draw() } return }
+    if (G.m === 'selectbox') {
+      if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 4) G.moved = true;
+      G.p1 = toDoc(lp.x, lp.y); draw(); return;
+    }
     if (G.m === 'crop') {
       const o = G.o, im = A.prevImg(o.mid); if (!im || !G.moved) return; const g = A.imgDraw({ ...o, ox: 0, oy: 0 }, im);
       const a = -(o.r || 0) * Math.PI / 180, ddx = (lp.x - G.lp.x) / V.z, ddy = (lp.y - G.lp.y) / V.z;
@@ -487,6 +500,24 @@
     if (G.m === 'mmove') { if (G.moved) commit(); E.guides = []; G = null; draw(); return }
     if (G.m === 'pinchobj') { if (G.o.t === 'text') G.o.fs = Math.round(G.o.fs * 10) / 10; commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'pinch' || G.m === 'pinchcrop') { if (G.m === 'pinchcrop') { commit(); renderInsp() } if (PT.size === 0) G = null; else { const [lp] = [...PT.values()]; G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: true } } return }
+    if (G.m === 'selectbox') {
+      if (e.type === 'pointercancel') { G = null; draw(); return }
+      if (G.moved) {
+        const rect = { l: Math.min(G.p0.x, G.p1.x), r: Math.max(G.p0.x, G.p1.x), t: Math.min(G.p0.y, G.p1.y), b: Math.max(G.p0.y, G.p1.y) };
+        const intersects = b => b.r >= rect.l && b.l <= rect.r && b.b >= rect.t && b.t <= rect.b;
+        const hitsInBox = E.doc.objs.filter(o => !o.hid && !o.lk && slideOf(o) === G.slide && intersects(aabb(o)));
+        const ids = new Set(hitsInBox.map(o => o.id));
+        hitsInBox.forEach(o => { if (o.g) E.doc.objs.filter(x => x.g === o.g).forEach(x => ids.add(x.id)) });
+        const picked = E.doc.objs.filter(o => ids.has(o.id) && !o.hid);
+        E.ms = picked.length > 1 ? picked.map(o => o.id) : [];
+        E.sel = picked[picked.length - 1]?.id || null;
+        E.multi = false; E.panel = E.sel ? 'props' : null;
+      } else {
+        E.multi = false;
+        if (!isMulti()) { E.ms = []; E.sel = null; E.panel = null }
+      }
+      G = null; refreshAll(); return;
+    }
     const tapped = () => {
       const sl = G.pd ? slideAt(G.pd) : null;
       if (E.crop) endCrop();
@@ -1110,7 +1141,7 @@
     if (a === 'group') groupSel(); if (a === 'disth') distribute('h'); if (a === 'distv') distribute('v');
     if (a === 'copystyle') copyStyle(); if (a === 'pastestyle') pasteStyle();
     if (a === 'flipx' || a === 'flipy') { const k = a === 'flipx' ? 'fx' : 'fy'; selSet().forEach(m => m[k] = !m[k]); commit(); draw() }
-    if (a === 'multi') { E.multi = true; E.ms = E.sel ? [E.sel] : []; if (A.isMobile()) { E.msheet = false } A.toast('Touche les éléments à ajouter'); refreshAll() }
+    if (a === 'multi') { E.multi = true; E.ms = E.sel ? [E.sel] : []; if (A.isMobile()) { E.msheet = false } A.toast('Glisse sur une zone vide pour encadrer les éléments, ou touche-les pour les ajouter.'); refreshAll() }
     if (a === 'cutout') cutout(o);
     if (a === 'palette') showPalette(o);
     if (a === 'savestyle') saveStyle();
