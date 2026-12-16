@@ -501,7 +501,7 @@
       else if (E.view === 'slide' && sl != null && sl !== E.cur) goSlide(sl);
       else if (G.tap) { select(G.tap.id); if (G.tap.t === 'img' && !G.tap.mid) pickInto(G.tap) }
       else if (sl != null && slideEmpty(sl)) { select(null); E.cur = sl; pickForSlide(sl) }
-      else select(null);
+      else { if (sl != null) E.cur = sl; select(null) }
     };
     if (G.m === 'swipe') {
       const dx = V.x - G.vx;
@@ -676,7 +676,7 @@
   }
   const firstTextIdx = () => { const i = E.doc.objs.findIndex(o => o.t === 'text'); return i < 0 ? E.doc.objs.length : i };
   function pickForSlide(s) { A.openLibrary(ids => { if (ids.length) placePhotos(ids, s) }) }
-  function addPhotos(ids) { if (ids?.length) placePhotos(ids, visSlide()) }
+  function addPhotos(ids) { if (ids?.length) placePhotos(ids, clamp(E.cur, 0, E.doc.n - 1)) }
   function delObj() { const list = selSet(); if (!list.length) return; E.doc.objs = E.doc.objs.filter(x => !list.includes(x)); E.sel = null; E.ms = []; E.multi = false; E.crop = false; commit(); refreshAll() }
   function dupObj() {
     const list = selSet(); if (!list.length) return;
