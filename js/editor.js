@@ -126,7 +126,7 @@
     anim = requestAnimationFrame(step);
   }
   A.goSlide = goSlide;
-  const zoomAt = (px, py, f) => { const z = clamp(V.z * f, .03, 24); V.x = px - (px - V.x) * z / V.z; V.y = py - (py - V.y) * z / V.z; V.z = z; draw(); updZoom() };
+  const zoomAt = (px, py, f) => { const z = clamp(V.z * f, .03, 100); V.x = px - (px - V.x) * z / V.z; V.y = py - (py - V.y) * z / V.z; V.z = z; draw(); updZoom() };
   const toDoc = (px, py) => ({ x: (px - V.x) / V.z, y: (py - V.y) / V.z });
   const scr = p => ({ x: V.x + p.x * V.z, y: V.y + p.y * V.z });
   let raf = 0;
@@ -219,14 +219,13 @@
       const movingPhoto = G && G.m === 'move' ? selObj() : null;
       if (movingPhoto && movingPhoto.t === 'img' && !movingPhoto.hid) {
         const si = slide ? E.cur : clamp(Math.floor((movingPhoto.x + movingPhoto.w / 2) / d.w), 0, d.n - 1);
-        if (si === i) {
-          const bnd = aabb(movingPhoto), safe = bnd.l >= si * d.w + mx && bnd.r <= (si + 1) * d.w - mx && bnd.t >= mt && bnd.b <= d.h - mb;
-          const status = safe ? 'DANS LA ZONE' : 'HORS ZONE';
-          c.font = '700 10px Geist, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle';
-          const tw = c.measureText(status).width + 16, bx = x + sw - l - 5, by = y + sh - b - 8;
-          A.rr(c, bx - tw, by - 10, tw, 20, 10); c.fillStyle = safe ? 'rgba(57,155,105,.95)' : 'rgba(194,126,56,.95)'; c.fill();
-          c.fillStyle = '#FFFFFF'; c.fillText(status, bx - 8, by);
-        }
+        const bnd = aabb(movingPhoto), safe = bnd.l >= si * d.w + mx && bnd.r <= (si + 1) * d.w - mx && bnd.t >= mt && bnd.b <= d.h - mb;
+        const status = safe ? 'DANS LA ZONE' : 'HORS ZONE';
+        const sx = V.x + si * sw, sy = V.y, sl = mx * V.z, st = mt * V.z, sb = mb * V.z;
+        c.font = '700 10px Geist, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle';
+        const tw = c.measureText(status).width + 16, bx = sx + sw - sl - 5, by = sy + sh - sb - 8;
+        A.rr(c, bx - tw, by - 10, tw, 20, 10); c.fillStyle = safe ? 'rgba(57,155,105,.95)' : 'rgba(194,126,56,.95)'; c.fill();
+        c.fillStyle = '#FFFFFF'; c.fillText(status, bx - 8, by);
       }
       c.restore();
     }
@@ -253,7 +252,7 @@
   function updZoom() { const z = $('#zLbl'); if (z) z.textContent = Math.round(V.z * 100) + ' %' }
   const selObj = () => E.doc?.objs.find(o => o.id === E.sel);
   A.selObj = selObj;
-  function hits(p) { const out = [], objs = E.doc.objs; for (let i = objs.length - 1; i >= 0; i--) { const o = objs[i]; if (o.hid) continue; const a = -(o.r || 0) * Math.PI / 180, dx = p.x - (o.x + o.w / 2), dy = p.y - (o.y + o.h / 2), lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a); if (Math.abs(lx) <= o.w / 2 && Math.abs(ly) <= o.h / 2) out.push(o) } return out }
+  function hits(p) { const out = [], objs = E.doc.objs; for (let i = objs.length - 1; i >= 0; i--) { const o = objs[i]; if (o.hid) continue; const a = -(o.r || 0) * Math.PI / 180, dx = p.x - (o.x + o.w / 2), dy = p.y - (o.y + o.h / 2), lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a); if (Math.abs(lx) <= o.w / 2 && Math.abs(ly) <= o.h / 2) out.push(o) } if (out.length > 1) { const textHits = out.filter(o => o.t === 'text'), others = out.filter(o => o.t !== 'text'); return [...textHits, ...others] } return out }
   const slideOf = o => { const d = E.doc; return clamp(Math.floor((o.x + o.w / 2) / d.w), 0, d.n - 1) };
   const slideEmpty = i => { const d = E.doc, L = i * d.w + d.w * .03, R = (i + 1) * d.w - d.w * .03; return !d.objs.some(o => { if (o.hid) return false; const b = aabb(o); return b.r > L && b.l < R && b.b > 0 && b.t < d.h }) };
   const slideAt = p => { const d = E.doc; if (p.y < 0 || p.y > d.h || p.x < 0 || p.x > d.w * d.n) return null; return clamp(Math.floor(p.x / d.w), 0, d.n - 1) };
@@ -391,7 +390,7 @@
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp); if (G.m === 'dead') return;
     if (G.m === 'pinch' || G.m === 'pinchcrop' || G.m === 'pinchobj') {
       if (PT.size < 2) return; const [a, b] = [...PT.values()], dd = Math.hypot(a.x - b.x, a.y - b.y);
-      if (G.m === 'pinchcrop') { G.o.z = clamp(G.z0 * dd / G.d0, 1, 24); draw(); return }
+      if (G.m === 'pinchcrop') { G.o.z = clamp(G.z0 * dd / G.d0, 1, 100); draw(); return }
       if (G.m === 'pinchobj' && G.list) {
         const k = Math.max(.08, dd / G.d0), cx0 = G.cx, cy0 = G.cy;
         G.list.forEach((o, i) => { const o0 = G.o0s[i]; o.w = o0.w * k; o.h = o0.h * k; if (o.t === 'text') o.fs = Math.max(6, o0.fs * k); const ccx = cx0 + (o0.x + o0.w / 2 - cx0) * k, ccy = cy0 + (o0.y + o0.h / 2 - cy0) * k; o.x = ccx - o.w / 2; o.y = ccy - o.h / 2 });
@@ -403,7 +402,7 @@
         let r = (o0.r || 0) + (Math.atan2(b.y - a.y, b.x - a.x) - G.a0) * 180 / Math.PI; r = ((r + 540) % 360) - 180; const sn = Math.round(r / 15) * 15; if (Math.abs(r - sn) < 4) r = sn; o.r = Math.round(r * 10) / 10;
         draw(); return;
       }
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z = clamp(G.z0 * dd / G.d0, .03, 24);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z = clamp(G.z0 * dd / G.d0, .03, 100);
       V.x = mid.x - (G.mid.x - G.vx) * z / G.z0; V.y = mid.y - (G.mid.y - G.vy) * z / G.z0; V.z = z; draw(); updZoom(); return;
     }
     if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) { G.moved = true; clearTimeout(lpTimer) }
@@ -492,7 +491,7 @@
   cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
   cv.addEventListener('wheel', e => {
     e.preventDefault(); const lp = local(e);
-    if (e.ctrlKey || e.metaKey) { if (E.crop && selObj()) { const o = selObj(); o.z = clamp((o.z || 1) * Math.exp(-e.deltaY * .01), 1, 24); draw(); clearTimeout(wheelT); wheelT = setTimeout(() => { commit(); renderInsp() }, 300); return } zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return }
+    if (e.ctrlKey || e.metaKey) { if (E.crop && selObj()) { const o = selObj(); o.z = clamp((o.z || 1) * Math.exp(-e.deltaY * .01), 1, 100); draw(); clearTimeout(wheelT); wheelT = setTimeout(() => { commit(); renderInsp() }, 300); return } zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return }
     if (E.view === 'slide') { wheelAcc += e.deltaX || (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0); clearTimeout(wheelT); wheelT = setTimeout(() => { if (wheelAcc > 40) goSlide(E.cur + 1); else if (wheelAcc < -40) goSlide(E.cur - 1); wheelAcc = 0 }, 80); return }
     const big = Math.abs(e.deltaY) > Math.abs(e.deltaX); V.x -= big && !e.shiftKey ? e.deltaY : e.deltaX; if (e.shiftKey) V.y -= e.deltaY; draw();
   }, { passive: false });
@@ -542,45 +541,52 @@
     add(o);
   }
   function placePhotos(ids, targetSlide = visSlide()) {
-    const d = E.doc, selected = selObj(), s = clamp(targetSlide, 0, d.n - 1);
+    const d = E.doc, s = clamp(targetSlide, 0, d.n - 1);
     const media = [...new Set(ids)].map(A.mediaById).filter(m => m && m.w > 0 && m.h > 0);
     if (!media.length) return;
-    if (media.length === 1 && selected?.t === 'img' && selected.mid && slideOf(selected) === s) {
-      selected.mid = media[0].id; selected.ox = 0; selected.oy = 0; selected.z = 1; selected.rad = 0;
-      E.cur = s; commit(); refreshAll(); renderThumbs(); return;
-    }
-    const margin = Math.min(d.w, d.h) * .045, gap = Math.min(d.w, d.h) * .018;
     const frames = d.objs.filter(o => o.t === 'img' && !o.mid && slideOf(o) === s);
-    if (selected && selected.t === 'img' && !selected.mid && slideOf(selected) === s) {
-      frames.splice(frames.indexOf(selected), 1); frames.unshift(selected);
+    const selectedFrame = selObj();
+    if (selectedFrame?.t === 'img' && !selectedFrame.mid && slideOf(selectedFrame) === s && !frames.includes(selectedFrame)) frames.unshift(selectedFrame);
+    let remaining = media.slice(), last = null;
+    if (frames.length) {
+      const count = Math.min(frames.length, remaining.length);
+      for (let i = 0; i < count; i++) {
+        const frame = frames[i], m = remaining[i];
+        frame.mid = m.id; frame.ox = 0; frame.oy = 0; frame.z = 1; frame.rad = 0; last = frame;
+      }
+      remaining = remaining.slice(count);
     }
-    let last = null, newPhotos = [];
-    const canFillFrames = frames.length >= media.length;
-    if (frames.length && !canFillFrames) d.objs = d.objs.filter(o => !frames.includes(o));
-    if (canFillFrames) {
-      media.forEach((m, i) => {
-        const frame = frames[i]; frame.mid = m.id; frame.ox = 0; frame.oy = 0; frame.z = 1; frame.rad = 0; last = frame;
-      });
+    const existing = d.objs.filter(o => o.t === 'img' && o.mid && slideOf(o) === s && !frames.includes(o));
+    const total = existing.length + remaining.length;
+    const cols = Math.min(5, Math.max(2, Math.ceil(Math.sqrt(total))));
+    const rows = Math.ceil(total / cols);
+    const margin = Math.min(d.w, d.h) * .045, gap = Math.min(d.w, d.h) * .018;
+    const cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols;
+    const cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
+    const occupied = existing.map(aabb);
+    const slots = [];
+    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+      const x = s * d.w + margin + col * (cellW + gap), y = margin + row * (cellH + gap);
+      const rect = { l: x, r: x + cellW, t: y, b: y + cellH };
+      const blocked = occupied.some(b => Math.min(b.r, rect.r) - Math.max(b.l, rect.l) > cellW * .25 && Math.min(b.b, rect.b) - Math.max(b.t, rect.t) > cellH * .25);
+      if (!blocked) slots.push({ x, y, w: cellW, h: cellH });
     }
-    const remaining = canFillFrames ? [] : media;
-    if (remaining.length === 1) {
-      const m = remaining[0], scale = Math.min(d.w * .84 / m.w, d.h * .84 / m.h), w = m.w * scale, h = m.h * scale;
-      last = { id: uid(), t: 'img', x: s * d.w + (d.w - w) / 2, y: (d.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
+    const newPhotos = [];
+    remaining.forEach((m, i) => {
+      let cell = slots.shift();
+      if (!cell) {
+        const idx = existing.length + i, scale = .34, w = d.w * scale, h = Math.min(d.h * .34, w * m.h / m.w);
+        const offsets = [[.57, .08], [.08, .08], [.57, .57], [.08, .57], [.32, .32]];
+        const pos = offsets[idx % offsets.length];
+        cell = { x: s * d.w + d.w * pos[0], y: d.h * pos[1], w, h };
+      }
+      const scale = Math.min(cell.w / m.w, cell.h / m.h), w = m.w * scale, h = m.h * scale;
+      last = { id: uid(), t: 'img', x: cell.x + (cell.w - w) / 2, y: cell.y + (cell.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
       newPhotos.push(last);
-    } else if (remaining.length > 1) {
-      const cols = Math.max(1, Math.min(remaining.length, Math.ceil(Math.sqrt(remaining.length * d.w / d.h))));
-      const rows = Math.ceil(remaining.length / cols), cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols, cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
-      remaining.forEach((m, i) => {
-        const col = i % cols, row = Math.floor(i / cols), x = s * d.w + margin + col * (cellW + gap), y = margin + row * (cellH + gap);
-        const scale = Math.min(cellW / m.w, cellH / m.h), w = m.w * scale, h = m.h * scale;
-        last = { id: uid(), t: 'img', x: x + (cellW - w) / 2, y: y + (cellH - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
-        newPhotos.push(last);
-      });
-    }
+    });
     if (newPhotos.length) d.objs.splice(firstTextIdx(), 0, ...newPhotos);
-    const oldSlide = E.cur; E.cur = s; E.sel = last?.id || null; E.ms = []; E.multi = false; E.crop = false;
+    E.cur = s; E.sel = last?.id || null; E.ms = []; E.multi = false; E.crop = false;
     commit(); renderSlides(); renderThumbs(); refreshAll();
-    if (E.view === 'slide' && oldSlide !== s) goSlide(s, false);
   }
   const firstTextIdx = () => { const i = E.doc.objs.findIndex(o => o.t === 'text'); return i < 0 ? E.doc.objs.length : i };
   function pickForSlide(s) { A.openLibrary(ids => { if (ids.length) placePhotos(ids, s) }) }
