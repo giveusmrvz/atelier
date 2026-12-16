@@ -506,3 +506,40 @@ svg.i.sm{width:16px;height:16px}
 .px-state{padding:36px 16px;text-align:center;color:var(--mute);grid-column:1/-1}
 @media(max-width:900px){.px-tools{grid-template-columns:minmax(0,1fr) 1fr}.px-tools input{grid-column:1/-1}.px-tools button{grid-column:1/-1}.px-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
 @media(max-width:600px){.px-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.px-card img{height:clamp(135px,22vh,190px)}.px-tools{grid-template-columns:1fr 1fr}.px-tools input,.px-tools button{grid-column:1/-1}}
+
+
+/* Pixabay - fenêtre de résultats avec une vraie zone de grille */
+.sheet.pixabay-sheet{
+  display:grid;
+  grid-template-rows:auto auto auto minmax(220px,1fr) auto;
+  align-content:stretch;
+  min-height:min(82vh,760px);
+}
+.sheet.pixabay-sheet .px-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
+  grid-auto-rows:max-content;
+  align-content:start;
+  align-items:start;
+  width:100%;
+  min-width:0;
+  min-height:220px;
+  height:100%;
+  max-height:none;
+  overflow:auto;
+}
+.sheet.pixabay-sheet .px-card{min-width:0;align-self:start}
+.sheet.pixabay-sheet .px-card>button{flex:0 0 auto;min-width:0}
+.sheet.pixabay-sheet .px-card img{
+  display:block;
+  width:100%;
+  height:clamp(160px,22vh,230px);
+  min-height:160px;
+  aspect-ratio:4/3;
+  object-fit:cover;
+}
+@media(max-width:600px){
+  .sheet.pixabay-sheet{min-height:86vh;grid-template-rows:auto auto auto minmax(220px,1fr) auto}
+  .sheet.pixabay-sheet .px-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sheet.pixabay-sheet .px-card img{height:clamp(140px,20vh,190px);min-height:140px}
+}
