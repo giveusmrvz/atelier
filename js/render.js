@@ -123,8 +123,9 @@
       const im = b.mid && get ? get(b.mid) : null;
       if (im) {
         const o = { w: TW, h: H, z: b.z || 1, ox: b.ox || 0, oy: b.oy || 0 }, g = A.imgDraw(o, im), src = A.adjImg ? A.adjImg(b.mid, im, b.adj) : im;
-        c.save(); c.beginPath(); c.rect(x0, 0, TW, H); c.clip(); if (b.blur) c.filter = `blur(${b.blur * Math.max(TW, H) / 1000}px)`;
-        c.drawImage(src, x0 + TW / 2 + g.dx, H / 2 + g.dy, g.iw, g.ih); c.restore();
+        const src2 = b.blur ? A.blurred('bg' + b.mid + A.adjKey(b.adj), src, b.blur) : src;
+        c.save(); c.beginPath(); c.rect(x0, 0, TW, H); c.clip();
+        c.drawImage(src2, x0 + TW / 2 + g.dx, H / 2 + g.dy, g.iw, g.ih); c.restore();
       }
       if (b.dim) { c.fillStyle = `rgba(0,0,0,${b.dim / 100})`; c.fillRect(x0, 0, TW, H) }
       return;
@@ -156,7 +157,9 @@
   A.layout = (c, o) => {
     c.font = A.fontOf(o);
     if ('letterSpacing' in c) c.letterSpacing = (o.ls || 0) * o.fs / 100 + 'px';
-    const lines = [], txt = o.up ? String(o.text).toUpperCase() : String(o.text);
+    const lines = []; let txt = o.up ? String(o.text).toUpperCase() : String(o.text);
+    if (o.list) txt = txt.split('\n').map((p, i) => p.trim() ? (o.list === 'num' ? (i + 1) + '.  ' : '•  ') + p : p).join('\n');
+    if (o.curve) return [txt.replace(/\n+/g, ' ')];
     for (const p of txt.split('\n')) {
       let line = '';
       for (const w of p.split(' ')) { const t = line ? line + ' ' + w : w; if (line && c.measureText(t).width > o.w) { lines.push(line); line = w } else line = t }
@@ -171,13 +174,31 @@
     const ex = iw - o.w, ey = ih - o.h;
     return { iw, ih, ex, ey, dx: -o.w / 2 - ex / 2 - (o.ox || 0) * ex / 2, dy: -o.h / 2 - ey / 2 - (o.oy || 0) * ey / 2 };
   };
+  const BLUR = new Map();
+  const blurred = (key, im, amt) => {
+    const k = key + '|' + amt + '|' + im.width; let r = BLUR.get(k); if (r) return r;
+    const f = 1 + amt / 3, w = Math.max(2, Math.round(im.width / f)), h = Math.max(2, Math.round(im.height / f));
+    const a = document.createElement('canvas'); a.width = w; a.height = h; const g = a.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h);
+    const b = document.createElement('canvas'); b.width = Math.max(2, w >> 1); b.height = Math.max(2, h >> 1); b.getContext('2d').drawImage(a, 0, 0, b.width, b.height);
+    r = document.createElement('canvas'); r.width = im.width; r.height = im.height; const gr = r.getContext('2d'); gr.imageSmoothingQuality = 'high'; gr.drawImage(b, 0, 0, im.width, im.height);
+    if (BLUR.size > 24) BLUR.delete(BLUR.keys().next().value); BLUR.set(k, r); return r;
+  };
+  A.blurred = blurred;
+  const fadeMask = (g, o) => {
+    const a = (o.fade || 0) / 100, w = o.w, h = o.h, d = o.fdir || 'b';
+    let gr;
+    if (d === 'c') { gr = g.createRadialGradient(0, 0, Math.min(w, h) * (.5 - a * .45), 0, 0, Math.hypot(w, h) / 2) }
+    else { const v = { b: [0, -h / 2, 0, h / 2], t: [0, h / 2, 0, -h / 2], r: [-w / 2, 0, w / 2, 0], l: [w / 2, 0, -w / 2, 0] }[d]; gr = g.createLinearGradient(...v) }
+    if (d === 'c') { gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)') } else { gr.addColorStop(Math.max(0, 1 - a * 1.1), 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)') }
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = gr; g.fillRect(-w / 2, -h / 2, w, h); g.globalCompositeOperation = 'source-over';
+  };
   A.paintObj = (c, o, get, opt = {}) => {
     if (o.hid) return;
     if (opt.clean && o.t === 'img' && !o.mid) return;
     c.save(); c.globalAlpha *= o.op ?? 1; c.translate(o.x + o.w / 2, o.y + o.h / 2); c.rotate((o.r || 0) * Math.PI / 180);
     const x = -o.w / 2, y = -o.h / 2;
+    if (o.fx) c.scale(-1, 1); if (o.fy) c.scale(1, -1);
     if (o.t === 'img') {
-      if (o.fx) c.scale(-1, 1);
       const F = (oo, xx, yy) => { const p = framePath(c, oo, xx, yy); return p ? [p] : [] };
       if (o.bw > 0) { c.save(); const p = F({ ...o, w: o.w + o.bw * 2, h: o.h + o.bw * 2, rad: o.rad }, x - o.bw, y - o.bw); c.fillStyle = o.bc || '#fff'; if (o.bsh) { c.shadowColor = 'rgba(0,0,0,.25)'; c.shadowBlur = 30 * RK; c.shadowOffsetY = 10 * RK } c.fill(...p); c.restore() }
       else if (o.bsh) { c.save(); const p = F(o, x, y); c.fillStyle = '#000'; c.shadowColor = 'rgba(0,0,0,.28)'; c.shadowBlur = 34 * RK; c.shadowOffsetY = 12 * RK; c.fill(...p); c.restore() }
@@ -185,7 +206,14 @@
       let im = o.mid && get(o.mid);
       if (im) {
         im = adjusted(o.mid + (opt.full ? '#f' : ''), im, o.adj);
-        const g = A.imgDraw(o, im); c.drawImage(im, g.dx, g.dy, g.iw, g.ih);
+        if (o.blur) im = blurred(o.mid + A.adjKey(o.adj) + (opt.full ? '#f' : ''), im, o.blur);
+        const g = A.imgDraw(o, im);
+        if (o.fade) {
+          const T0 = c.getTransform(), k = Math.min(2048 / Math.max(o.w, o.h), Math.max(.05, Math.hypot(T0.a, T0.b)));
+          const tc = document.createElement('canvas'); tc.width = Math.max(1, Math.round(o.w * k)); tc.height = Math.max(1, Math.round(o.h * k));
+          const g2 = tc.getContext('2d'); g2.scale(k, k); g2.translate(o.w / 2, o.h / 2); g2.drawImage(im, g.dx, g.dy, g.iw, g.ih); fadeMask(g2, o);
+          c.drawImage(tc, x, y, o.w, o.h);
+        } else c.drawImage(im, g.dx, g.dy, g.iw, g.ih);
         if (o.adj && o.adj.v) { const rg = c.createRadialGradient(0, 0, Math.min(o.w, o.h) * 0.25, 0, 0, Math.hypot(o.w, o.h) / 2); rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, `rgba(0,0,0,${o.adj.v / 100 * 0.75})`); c.fillStyle = rg; c.fillRect(x, y, o.w, o.h) }
       } else {
         c.fillStyle = 'rgba(166,139,255,.10)'; c.fillRect(x, y, o.w, o.h);
@@ -210,24 +238,45 @@
       if (o.sw > 0) { c.strokeStyle = o.stroke || '#fff'; c.lineWidth = o.sw; c.lineJoin = 'round'; pth ? c.stroke(pth) : c.stroke() }
     } else if (o.t === 'text') {
       A.ensureFont(o.ff, o.fw || 700);
-      const lines = A.layout(c, o), lh = o.fs * (o.lh || 1.15);
-      o.h = Math.max(lh * lines.length, o.fs * .5);
-      const y0 = -o.h / 2; c.textBaseline = 'middle'; c.textAlign = o.al || 'left';
-      const ax = o.al === 'center' ? 0 : o.al === 'right' ? o.w / 2 : -o.w / 2;
-      lines.forEach((ln, i) => {
-        const ly = y0 + (i + .5) * lh;
-        if (o.hl && ln) { const tw = c.measureText(ln).width, px = o.fs * .24, bx = o.al === 'center' ? -tw / 2 : o.al === 'right' ? ax - tw : ax; c.fillStyle = o.hl; A.rr(c, bx - px, ly - lh / 2 + lh * .04, tw + px * 2, lh * .92, o.fs * .16); c.fill() }
-        const col = o.col || '#fff', fx = o.tfx || 'none';
-        if (fx === 'retro') { c.fillStyle = o.col2 || '#A68BFF'; c.fillText(ln, ax + o.fs * .06, ly + o.fs * .06) }
-        if (o.sh) { c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = o.fs * .18 * RK; c.shadowOffsetY = o.fs * .05 * RK }
-        if (fx === 'neon') { c.shadowColor = col; c.shadowBlur = o.fs * .45 * RK; c.shadowOffsetY = 0; c.fillStyle = col; c.fillText(ln, ax, ly); c.shadowBlur = o.fs * .15 * RK; c.fillStyle = '#FFFFFF'; c.globalAlpha *= .9; c.fillText(ln, ax, ly) }
-        else if (fx === 'outline') { c.lineWidth = Math.max(1, o.fs * .045); c.strokeStyle = col; c.lineJoin = 'round'; c.strokeText(ln, ax, ly) }
-        else {
-          if (fx === 'grad') { const tw = c.measureText(ln).width, gx = o.al === 'center' ? -tw / 2 : o.al === 'right' ? ax - tw : ax, gr = c.createLinearGradient(gx, ly - o.fs / 2, gx + tw, ly + o.fs / 2); gr.addColorStop(0, col); gr.addColorStop(1, o.col2 || '#A68BFF'); c.fillStyle = gr }
-          else c.fillStyle = col;
-          c.fillText(ln, ax, ly);
-        }
-        c.shadowColor = 'transparent';
+      const lines = A.layout(c, o), lh = o.fs * (o.lh || 1.15), col = o.col || '#fff', fx = o.tfx || 'none', K = (o.fxa ?? 50) / 50, D = o.fs * .07 * K, col2 = o.col2 || '#A68BFF';
+      let run, y0;
+      if (o.curve) {
+        const t = lines[0], tw = c.measureText(t).width, sg = o.curve > 0 ? 1 : -1, th = Math.min(Math.PI * 1.9, Math.abs(o.curve) / 100 * Math.PI * 1.9), R = tw / Math.max(th, .001);
+        const sag = R * (1 - Math.cos(Math.min(th, Math.PI * 2) / 2)), chord = th < Math.PI ? 2 * R * Math.sin(th / 2) : 2 * R;
+        o.w = Math.max(chord + o.fs * .3, o.fs); o.h = Math.max(sag + lh, lh) + (th > Math.PI ? R * .2 : 0);
+        const apex = sg > 0 ? -o.h / 2 + lh / 2 : o.h / 2 - lh / 2;
+        c.textBaseline = 'middle'; c.textAlign = 'center';
+        run = (txt, dx, dy, draw) => {
+          let cur = 0;
+          for (const ch of txt) {
+            const cw = c.measureText(ch).width, an = (cur + cw / 2 - tw / 2) / R; cur += cw;
+            c.save(); c.translate(R * Math.sin(an) + dx, apex + sg * (R - R * Math.cos(an)) + dy); c.rotate(sg * an); draw(ch, 0, 0); c.restore();
+          }
+        };
+        y0 = null;
+      } else {
+        o.h = Math.max(lh * lines.length, o.fs * .5); y0 = -o.h / 2; c.textBaseline = 'middle'; c.textAlign = o.al || 'left';
+      }
+      const ax = o.curve ? 0 : o.al === 'center' ? 0 : o.al === 'right' ? o.w / 2 : -o.w / 2;
+      const shadowOn = () => { if (!o.sh) return; const an = (o.sha ?? 90) * Math.PI / 180, dd = o.fs * (o.shd ?? 6) / 100; c.shadowColor = hexA(o.shc || '#000000', (o.sho ?? 45) / 100); c.shadowBlur = o.fs * (o.shb ?? 22) / 100 * RK; c.shadowOffsetX = Math.cos(an) * dd * RK; c.shadowOffsetY = Math.sin(an) * dd * RK };
+      const shadowOff = () => { c.shadowColor = 'transparent'; c.shadowOffsetX = c.shadowOffsetY = 0; c.shadowBlur = 0 };
+      (o.curve ? [lines[0]] : lines).forEach((ln, i) => {
+        const ly = o.curve ? 0 : y0 + (i + .5) * lh;
+        const R0 = o.curve ? run : (t, dx, dy, draw) => draw(t, ax + dx, ly + dy);
+        const F = (style, dx = 0, dy = 0) => { c.fillStyle = style; R0(ln, dx, dy, (t, x, y) => c.fillText(t, x, y)) };
+        const S = (style, lw, dx = 0, dy = 0) => { c.strokeStyle = style; c.lineWidth = lw; c.lineJoin = 'round'; R0(ln, dx, dy, (t, x, y) => c.strokeText(t, x, y)) };
+        if (o.hl && ln && !o.curve) { const tw = c.measureText(ln).width, px = o.fs * (o.hlp ?? 24) / 100, bx = o.al === 'center' ? -tw / 2 : o.al === 'right' ? ax - tw : ax; c.fillStyle = o.hl; A.rr(c, bx - px, ly - lh / 2 + lh * .04, tw + px * 2, lh * .92, o.fs * (o.hlr ?? 16) / 100); c.fill() }
+        if (fx === 'retro') F(col2, D, D);
+        if (fx === 'splice') { F(col2, D, D); shadowOn(); S(col, Math.max(1, o.fs * .035)); shadowOff(); return }
+        if (fx === 'echo') { const a0 = c.globalAlpha; c.globalAlpha = a0 * .22; F(col, D * 2.4, D * 2.4); c.globalAlpha = a0 * .45; F(col, D * 1.2, D * 1.2); c.globalAlpha = a0 }
+        if (fx === 'glitch') { F('#00E5FF', -D * .8, 0); F('#FF2E93', D * .8, 0) }
+        if (fx === 'lift') { c.shadowColor = `rgba(0,0,0,${Math.min(.6, .28 * K)})`; c.shadowBlur = o.fs * .45 * RK; c.shadowOffsetY = o.fs * .08 * RK }
+        else shadowOn();
+        if (fx === 'neon') { c.shadowColor = col; c.shadowBlur = o.fs * .45 * K * RK; c.shadowOffsetX = c.shadowOffsetY = 0; F(col); c.shadowBlur = o.fs * .15 * RK; const a0 = c.globalAlpha; c.globalAlpha = a0 * .9; F('#FFFFFF'); c.globalAlpha = a0 }
+        else if (fx === 'outline') S(col, Math.max(1, o.fs * .045))
+        else if (fx === 'grad') { const tw = c.measureText(ln).width, gx = o.curve ? -tw / 2 : o.al === 'center' ? -tw / 2 : o.al === 'right' ? ax - tw : ax, gl = o.curve ? 0 : ly, gr = c.createLinearGradient(gx, gl - o.fs / 2, gx + tw, gl + o.fs / 2); gr.addColorStop(0, col); gr.addColorStop(1, col2); F(gr) }
+        else F(col);
+        shadowOff();
       });
       if ('letterSpacing' in c) c.letterSpacing = '0px';
     }

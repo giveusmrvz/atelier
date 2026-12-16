@@ -8,7 +8,7 @@ window.A = window.A || {};
     url: 'https://otqvlwiheyngqirepkfx.supabase.co',
     key: 'sb_publishable_c2TxVnTEV0iDyLg0MyXJ3A_TgFxd_5R',
     bucket: 'media',
-    version: '2.4.0'
+    version: '2.5.0'
   };
 
   /* ---------- utilitaires ---------- */
@@ -43,7 +43,8 @@ window.A = window.A || {};
   /* ---------- constantes de création ---------- */
   A.FORMATS = { '4:5': [1080, 1350], '3:4': [1080, 1440], '1:1': [1080, 1080], '9:16': [1080, 1920] };
   A.FONTLIST = [
-    ['Geist', 'Classiques', [400, 500, 600, 700, 800]], ['Inter', 'Classiques', [400, 500, 600, 700, 800]], ['DM Sans', 'Classiques', [400, 500, 700]], ['Manrope', 'Classiques', [400, 600, 800]], ['Outfit', 'Classiques', [300, 500, 700]], ['Plus Jakarta Sans', 'Classiques', [400, 600, 800]],
+    ['Geist', 'Classiques', [400, 500, 600, 700, 800]],
+    ['Inter Tight', 'Classiques', [300, 400, 500, 600, 700, 800, 900]], ['Archivo', 'Classiques', [400, 500, 600, 700, 800, 900]], ['Bricolage Grotesque', 'Classiques', [400, 500, 600, 700, 800]], ['Jost', 'Classiques', [300, 400, 500, 600, 700]], ['EB Garamond', 'Élégantes', [400, 500, 600, 700], 1], ['Geist Mono', 'Machine', [400, 500, 700]], ['Inter', 'Classiques', [400, 500, 600, 700, 800]], ['DM Sans', 'Classiques', [400, 500, 700]], ['Manrope', 'Classiques', [400, 600, 800]], ['Outfit', 'Classiques', [300, 500, 700]], ['Plus Jakarta Sans', 'Classiques', [400, 600, 800]],
     ['Gloock', 'Élégantes', [400]], ['Instrument Serif', 'Élégantes', [400], 1], ['Fraunces', 'Élégantes', [400, 600, 800]], ['Playfair Display', 'Élégantes', [400, 700, 900]], ['Cormorant Garamond', 'Élégantes', [400, 600, 700]], ['Bodoni Moda', 'Élégantes', [400, 600, 800]], ['DM Serif Display', 'Élégantes', [400]], ['Young Serif', 'Élégantes', [400]], ['Libre Caslon Display', 'Élégantes', [400]],
     ['Anton', 'Affiches', [400]], ['Bebas Neue', 'Affiches', [400]], ['Archivo Black', 'Affiches', [400]], ['Big Shoulders Display', 'Affiches', [700, 900]], ['Oswald', 'Affiches', [400, 600, 700]], ['Unbounded', 'Affiches', [400, 700, 900]], ['Syne', 'Affiches', [500, 700, 800]], ['Dela Gothic One', 'Affiches', [400]], ['Space Grotesk', 'Affiches', [400, 500, 700]],
     ['Monoton', 'Fantaisie', [400]], ['Bungee', 'Fantaisie', [400]], ['Bungee Shade', 'Fantaisie', [400]], ['Shrikhand', 'Fantaisie', [400]], ['Rubik Mono One', 'Fantaisie', [400]], ['Righteous', 'Fantaisie', [400]], ['Abril Fatface', 'Fantaisie', [400]], ['Rampart One', 'Fantaisie', [400]], ['Climate Crisis', 'Fantaisie', [400]],
@@ -51,6 +52,12 @@ window.A = window.A || {};
     ['Space Mono', 'Machine', [400, 700]], ['DM Mono', 'Machine', [400, 500]], ['Courier Prime', 'Machine', [400, 700]], ['Special Elite', 'Machine', [400]]
   ];
   A.FONTS = A.FONTLIST.map(f => f[0]);
+  /* associations de polices : [nom, titre, graisse, italique, texte, graisse, majuscules du titre] */
+  A.PAIRS = [
+    ['Éditorial', 'Instrument Serif', 400, 0, 'Inter Tight', 400], ['Galerie', 'EB Garamond', 400, 1, 'Archivo', 500], ['Affiche', 'Archivo Black', 400, 0, 'Space Mono', 400, 1],
+    ['Pop 70s', 'Fraunces', 800, 0, 'Bricolage Grotesque', 500], ['Suisse', 'Inter Tight', 800, 0, 'Inter Tight', 300], ['Rétro-futur', 'Unbounded', 700, 0, 'Geist Mono', 400],
+    ['Douceur', 'Cormorant Garamond', 600, 1, 'Jost', 400], ['Fait main', 'Gloock', 400, 0, 'Caveat', 500]
+  ];
   A.FONTCATS = ['Classiques', 'Élégantes', 'Affiches', 'Fantaisie', 'Manuscrites', 'Machine'];
   A.fontInfo = n => A.FONTLIST.find(f => f[0] === n) || ['Geist', 'Classiques', [400, 500, 600, 700, 800]];
   const loadedCss = new Set(['Geist', 'Gloock', 'Geist Mono']);
