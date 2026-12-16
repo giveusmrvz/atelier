@@ -298,7 +298,7 @@
       { label: 'Synchroniser maintenant', fn: async () => {
         try {
           const result = await A.syncNow();
-          A.toast(result.left ? `${result.left} élément(s) restent à synchroniser.` : 'Projets et photos synchronisés.');
+          A.toast(result.failed || result.left ? (result.left ? `${result.left} élément(s) restent à synchroniser. Réessaie dans un instant.` : 'La synchronisation a rencontré un problème. Réessaie dans un instant.') : 'Projets et photos synchronisés.');
         } catch (err) { A.toast(err?.message || 'Synchronisation impossible.') }
       } },
       { label: 'Installer l’app sur cet appareil', fn: A.installHelp },
