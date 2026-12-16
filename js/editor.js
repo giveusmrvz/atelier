@@ -218,7 +218,7 @@
       }
       const movingPhoto = G && G.m === 'move' ? selObj() : null;
       if (movingPhoto && movingPhoto.t === 'img' && !movingPhoto.hid) {
-        const si = clamp(Math.floor((movingPhoto.x + movingPhoto.w / 2) / d.w), 0, d.n - 1);
+        const si = slide ? E.cur : clamp(Math.floor((movingPhoto.x + movingPhoto.w / 2) / d.w), 0, d.n - 1);
         if (si === i) {
           const bnd = aabb(movingPhoto), safe = bnd.l >= si * d.w + mx && bnd.r <= (si + 1) * d.w - mx && bnd.t >= mt && bnd.b <= d.h - mb;
           const status = safe ? 'DANS LA ZONE' : 'HORS ZONE';
@@ -1137,7 +1137,7 @@
     const d = E.doc; if (!d) return; const bar = $('#slidebar');
     const sameCount = bar.querySelectorAll('.sthumb').length === d.n;
     if (!sameCount) {
-      bar.innerHTML = `<div class="strip">${Array.from({ length: d.n }, (_, i) => `<button class="sthumb" data-s="${i}" aria-label="Slide ${i + 1}"><canvas></canvas><span>${i + 1}</span></button>`).join('')}</div><button class="sadd" data-sa="add" aria-label="Ajouter une slide" ${d.n >= 20 ? 'disabled' : ''}>+</button><span class="vsep hide-sm"></span><div class="zoom"><button class="btn icon ghost sm" id="zOut" aria-label="Dézoomer">−</button><span id="zLbl"></span><button class="btn icon ghost sm" id="zIn" aria-label="Zoomer">+</button><button class="btn ghost sm" id="zFit">Ajuster</button><button class="btn ghost sm" id="zDel" title="Supprimer la slide actuelle">Supprimer</button></div>`;
+      bar.innerHTML = `<div class="strip">${Array.from({ length: d.n }, (_, i) => `<button class="sthumb" data-s="${i}" aria-label="Slide ${i + 1}"><canvas></canvas><span>${i + 1}</span></button>`).join('')}</div><button class="sadd" data-sa="add" aria-label="Ajouter une slide" ${d.n >= 20 ? 'disabled' : ''}>+</button><span class="vsep hide-sm"></span><div class="zoom"><button class="btn icon ghost sm" id="zOut" aria-label="Dézoomer">−</button><span id="zLbl"></span><button class="btn icon ghost sm" id="zIn" aria-label="Zoomer">+</button><button class="btn ghost sm" id="zFit">Ajuster</button><button class="btn ghost sm" id="zDel" title="Supprimer la slide actuelle" ${d.n <= 1 ? 'disabled' : ''}>Supprimer</button></div>`;
       $('#zIn').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1.25);
       $('#zOut').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, .8);
       $('#zFit').onclick = () => fit(true);
