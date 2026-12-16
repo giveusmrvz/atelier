@@ -22,7 +22,7 @@ input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 .install .tx small{color:var(--mute);font-size:12.5px}
 .install .btn.icon{width:36px;min-height:36px}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--font);-webkit-font-smoothing:antialiased;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
-body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:200;opacity:.5;background-image:radial-gradient(rgba(255,240,220,.05) 1px,transparent 1.2px);background-size:3px 3px}
+/* Le grain global a ete retire : il se superposait visuellement aux photos et aux slides. */
 [hidden]{display:none!important}
 h1,h2,h3{margin:0;letter-spacing:-.02em;line-height:1.04;font-weight:600}
 .serif{font-family:var(--serif);font-weight:400;letter-spacing:-.015em}
