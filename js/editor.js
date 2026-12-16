@@ -569,7 +569,7 @@
     if (k === 'line') o.k = 'rect';
     add(o);
   }
-  function placePhotos(ids, targetSlide = visSlide()) {
+  function placePhotos(ids, targetSlide = E.cur) {
     const d = E.doc, oldSlide = E.cur, s = clamp(targetSlide, 0, d.n - 1);
     const media = [...new Set(ids)].map(A.mediaById).filter(m => m && m.w > 0 && m.h > 0);
     if (!media.length) return;
@@ -786,7 +786,7 @@
     draw_();
   }
   function placeGrid(k, gap) {
-    const d = E.doc, s = visSlide(), m = Math.min(d.w, d.h), G0 = gap === 'aucun' ? 0 : gap === 'large' ? m * .045 : m * .015, M = gap === 'aucun' ? 0 : G0, W = d.w - M * 2, H = d.h - M * 2, gid = uid();
+    const d = E.doc, s = clamp(E.cur, 0, d.n - 1), m = Math.min(d.w, d.h), G0 = gap === 'aucun' ? 0 : gap === 'large' ? m * .045 : m * .015, M = gap === 'aucun' ? 0 : G0, W = d.w - M * 2, H = d.h - M * 2, gid = uid();
     const frames = GRIDS[k].map(([x, y, w, h]) => ({ id: uid(), t: 'img', x: s * d.w + M + x * W + (x > 0 ? G0 / 2 : 0), y: M + y * H + (y > 0 ? G0 / 2 : 0), w: w * W - (x > 0 ? G0 / 2 : 0) - (x + w < .999 ? G0 / 2 : 0), h: h * H - (y > 0 ? G0 / 2 : 0) - (y + h < .999 ? G0 / 2 : 0), r: 0, op: 1, rad: 0, z: 1, ox: 0, oy: 0 }));
     d.objs.splice(firstTextIdx(), 0, ...frames); E.sel = null; E.ms = []; commit(); refreshAll();
     A.openLibrary(ids => { ids.slice(0, frames.length).forEach((id, i) => { frames[i].mid = id }); commit(); refreshAll(); renderThumbs() });
