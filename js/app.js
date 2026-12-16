@@ -6,7 +6,12 @@
 
   function clearAccountData() {
     S.user = null; S.spaces = [A.clone(A.DEFSPACE)]; S.projects = []; S.media = [];
-    if (A.E) { A.E.doc = null; A.E.sel = null; A.E.ms = []; A.E.panel = null; A.E.crop = false }
+    S.space = 'default'; S.tab = 'all'; S.q = '';
+    if (A.E) {
+      A.E.doc = null; A.E.sel = null; A.E.ms = []; A.E.hist = []; A.E.hi = -1;
+      A.E.dirty = false; A.E.panel = null; A.E.crop = false; A.E.clip = null;
+    }
+    A.IMG?.clear?.();
     $('#home').hidden = true; $('#ed').hidden = true;
     location.hash = '';
   }
@@ -39,7 +44,8 @@
       $('#boot')?.remove();
       route();
       const sync = await Store.flush();
-      if (sync?.left) A.toast(`${sync.left} élément(s) en attente de synchronisation.`, 4000);
+      if (sync?.failed) A.toast(`Synchronisation impossible : ${sync.left} élément(s) restent enregistrés sur cet appareil.`, 5000);
+      else if (sync?.left) A.toast(`${sync.left} élément(s) en attente de synchronisation.`, 4000);
     })();
     try { return await starting }
     finally { starting = null }
