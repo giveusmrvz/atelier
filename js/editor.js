@@ -533,12 +533,15 @@
     if (selected && selected.t === 'img' && !selected.mid && slideOf(selected) === s) {
       frames.splice(frames.indexOf(selected), 1); frames.unshift(selected);
     }
-    let last = null, index = 0;
-    for (; index < media.length && index < frames.length; index++) {
-      const frame = frames[index], m = media[index];
-      frame.mid = m.id; frame.ox = 0; frame.oy = 0; frame.z = 1; frame.rad = 0; last = frame;
+    let last = null;
+    const canFillFrames = frames.length >= media.length;
+    if (frames.length && !canFillFrames) d.objs = d.objs.filter(o => !frames.includes(o));
+    if (canFillFrames) {
+      media.forEach((m, i) => {
+        const frame = frames[i]; frame.mid = m.id; frame.ox = 0; frame.oy = 0; frame.z = 1; frame.rad = 0; last = frame;
+      });
     }
-    const remaining = media.slice(index);
+    const remaining = canFillFrames ? [] : media;
     if (remaining.length === 1) {
       const m = remaining[0], scale = Math.min(d.w * .84 / m.w, d.h * .84 / m.h), w = m.w * scale, h = m.h * scale;
       last = { id: uid(), t: 'img', x: s * d.w + (d.w - w) / 2, y: (d.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
