@@ -437,7 +437,7 @@
   function pickForSlide(s) { A.openLibrary(ids => { if (ids.length) placeInSlides(ids, s, false) }) }
   function addPhotos(ids) {
     if (!ids.length) return;
-    if (A.isClassic(E.doc)) return placeInSlides(ids, visSlide(), true);
+    if (A.isClassic(E.doc)) return ids.length === 1 ? placePhotos(ids) : placeInSlides(ids, visSlide(), true);
     if (ids.length < 2) return placePhotos(ids);
     let style = 'pano', seed = 0, first = true;
     const draw_ = () => {
