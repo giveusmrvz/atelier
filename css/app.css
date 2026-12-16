@@ -527,3 +527,12 @@ svg.i.sm{width:16px;height:16px}
 .layer .layer-delete{color:#E46B61;flex:none}
 .layer .layer-delete:active{background:rgba(228,107,97,.14);color:#E46B61}
 .layer.drag{opacity:.65;box-shadow:0 6px 20px rgba(0,0,0,.18);background:var(--soft2)}
+
+
+/* Commande de suppression de la slide active */
+.zoom #zDel{white-space:nowrap;color:#E46B61;padding-inline:10px}
+.zoom #zDel:disabled{opacity:.35;pointer-events:none}
+.layer .layer-delete{width:34px!important;min-width:34px;padding:0}
+@media(max-width:760px){
+  .zoom #zDel{font-size:11px;min-height:32px;padding:0 7px}
+}
