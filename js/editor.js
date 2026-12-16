@@ -447,16 +447,33 @@
     if (k === 'line') o.k = 'rect';
     add(o);
   }
-  function placePhotos(ids) {
-    const d = E.doc, o = selObj(); if (!ids.length) return;
-    if (o && o.t === 'img' && ids.length === 1) { o.mid = ids[0]; o.ox = 0; o.oy = 0; o.z = 1; commit(); refreshAll(); return }
-    const s0 = visSlide(); let last = null;
-    ids.forEach((id, i) => {
-      const m = A.mediaById(id); if (!m) return; let s = s0 + i; if (s >= d.n) { if (d.n >= 20) s = d.n - 1; else d.n = s + 1 }
-      const k = Math.min(d.w * .84 / m.w, d.h * .84 / m.h), w = m.w * k, h = m.h * k;
-      last = { id: uid(), t: 'img', x: s * d.w + (d.w - w) / 2, y: (d.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: id, z: 1, ox: 0, oy: 0 }; d.objs.push(last);
-    });
-    commit(); renderThumbs(); if (last) select(last.id);
+  function placePhotos(ids, targetSlide = visSlide()) {
+    const d = E.doc, selected = selObj(), s = clamp(targetSlide, 0, d.n - 1);
+    const media = [...new Set(ids)].map(A.mediaById).filter(m => m && m.w > 0 && m.h > 0);
+    if (!media.length) return;
+    if (media.length === 1 && selected && selected.t === 'img' && slideOf(selected) === s) {
+      selected.mid = media[0].id; selected.ox = 0; selected.oy = 0; selected.z = 1; selected.rad = 0;
+      E.cur = s; commit(); refreshAll(); renderThumbs(); return;
+    }
+    const margin = Math.min(d.w, d.h) * .045, gap = Math.min(d.w, d.h) * .018;
+    let last = null;
+    if (media.length === 1) {
+      const m = media[0], scale = Math.min(d.w * .84 / m.w, d.h * .84 / m.h), w = m.w * scale, h = m.h * scale;
+      last = { id: uid(), t: 'img', x: s * d.w + (d.w - w) / 2, y: (d.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
+      d.objs.push(last);
+    } else {
+      const cols = Math.max(1, Math.min(media.length, Math.ceil(Math.sqrt(media.length * d.w / d.h))));
+      const rows = Math.ceil(media.length / cols), cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols, cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
+      media.forEach((m, i) => {
+        const col = i % cols, row = Math.floor(i / cols), x = s * d.w + margin + col * (cellW + gap), y = margin + row * (cellH + gap);
+        const scale = Math.min(cellW / m.w, cellH / m.h), w = m.w * scale, h = m.h * scale;
+        last = { id: uid(), t: 'img', x: x + (cellW - w) / 2, y: y + (cellH - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
+        d.objs.push(last);
+      });
+    }
+    const oldSlide = E.cur; E.cur = s; E.sel = last?.id || null; E.ms = []; E.multi = false; E.crop = false;
+    commit(); renderSlides(); renderThumbs(); refreshAll();
+    if (E.view === 'slide' && oldSlide !== s) goSlide(s, false);
   }
   /* une photo par slide : remplit d'abord les cadres vides, sinon couvre toute la slide */
   function placeInSlides(ids, s0, skipFull) {
@@ -472,33 +489,8 @@
     E.sel = null; commit(); renderSlides(); renderThumbs(); refreshAll(); if (first != null) goSlide(first);
   }
   const firstTextIdx = () => { const i = E.doc.objs.findIndex(o => o.t === 'text'); return i < 0 ? E.doc.objs.length : i };
-  function pickForSlide(s) { A.openLibrary(ids => { if (ids.length) placeInSlides(ids, s, false) }) }
-  function addPhotos(ids) {
-    if (!ids.length) return;
-    if (A.isClassic(E.doc)) return ids.length === 1 ? placePhotos(ids) : placeInSlides(ids, visSlide(), true);
-    if (ids.length < 2) return placePhotos(ids);
-    let style = ids.length > 9 ? 'grille3' : 'pano', seed = 0, first = true;
-    const draw_ = () => {
-      const res = A.autoLayout({ ...E.doc }, ids, style, seed), empty = !E.doc.objs.some(o => o.t === 'img' && o.mid) && E.doc.objs.length < 4;
-      const prev = { ...clone(E.doc), objs: res.objs, n: res.n };
-      const el = A.modal(`<h2>Mise en page</h2>
-        <div class="seg">${A.LAYOUTS.map(([k, l]) => `<button data-st="${k}" class="${k === style ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div style="background:var(--soft);border-radius:20px;padding:14px;overflow-x:auto"><canvas id="alPrev" style="display:block;height:140px;border-radius:8px"></canvas></div>
-        <div class="row"><button class="btn" id="alPlain">Ajouter sans composer</button><button class="btn" id="alMix">Mélanger</button><button class="btn primary" id="alOk">${empty ? 'Composer' : 'Ajouter à la suite'}</button></div>`, true, !first); first = false;
-      A.renderStrip(el.querySelector('#alPrev'), prev, 140, A.prevImg); el.querySelector('#alPrev').style.width = (prev.w * prev.n * 140 / prev.h) + 'px';
-      el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { style = b.dataset.st; seed = 0; draw_() });
-      el.querySelector('#alMix').onclick = () => { seed++; draw_() };
-      el.querySelector('#alPlain').onclick = () => { A.closeModal(); placePhotos(ids) };
-      el.querySelector('#alOk').onclick = () => {
-        A.closeModal(); const d = E.doc;
-        if (empty) { d.objs = d.objs.filter(o => o.t !== 'img'); d.objs.unshift(...res.objs); d.n = Math.max(res.n, 1) }
-        else { const off = d.n * d.w; res.objs.forEach(o => o.x += off); d.objs.push(...res.objs); d.n = Math.min(20, d.n + res.n) }
-        if (style !== 'pano' && lum(d.bg.c1) < 60 && empty) d.bg = { ...d.bg, type: 'solid', c1: style === 'polaroid' ? '#F3EFE8' : '#FFFFFF' };
-        E.sel = null; commit(); fit(); refreshAll(); renderThumbs();
-      };
-    };
-    draw_();
-  }
+  function pickForSlide(s) { A.openLibrary(ids => { if (ids.length) placePhotos(ids, s) }) }
+  function addPhotos(ids) { if (ids?.length) placePhotos(ids, visSlide()) }
   function delObj() { const list = selSet(); if (!list.length) return; E.doc.objs = E.doc.objs.filter(x => !list.includes(x)); E.sel = null; E.ms = []; E.multi = false; E.crop = false; commit(); refreshAll() }
   function dupObj() {
     const list = selSet(); if (!list.length) return;
@@ -584,7 +576,17 @@
   }
 
   /* ---------- grilles photo ---------- */
-  const GRIDS = { '2v': [[0, 0, .5, 1], [.5, 0, .5, 1]], '2h': [[0, 0, 1, .5], [0, .5, 1, .5]], '3a': [[0, 0, .6, 1], [.6, 0, .4, .5], [.6, .5, .4, .5]], '3b': [[0, 0, 1 / 3, 1], [1 / 3, 0, 1 / 3, 1], [2 / 3, 0, 1 / 3, 1]], '3c': [[0, 0, 1, .6], [0, .6, .5, .4], [.5, .6, .5, .4]], '4': [[0, 0, .5, .5], [.5, 0, .5, .5], [0, .5, .5, .5], [.5, .5, .5, .5]], '4b': [[0, 0, 1, .55], [0, .55, 1 / 3, .45], [1 / 3, .55, 1 / 3, .45], [2 / 3, .55, 1 / 3, .45]], '5': [[0, 0, .5, .6], [.5, 0, .5, .6], [0, .6, 1 / 3, .4], [1 / 3, .6, 1 / 3, .4], [2 / 3, .6, 1 / 3, .4]] };
+  const GRIDS = {
+    '2v': [[0, 0, .5, 1], [.5, 0, .5, 1]],
+    '2h': [[0, 0, 1, .5], [0, .5, 1, .5]],
+    '3a': [[0, 0, .6, 1], [.6, 0, .4, .5], [.6, .5, .4, .5]],
+    '3b': [[0, 0, 1 / 3, 1], [1 / 3, 0, 1 / 3, 1], [2 / 3, 0, 1 / 3, 1]],
+    '3c': [[0, 0, 1, .6], [0, .6, .5, .4], [.5, .6, .5, .4]],
+    '4': [[0, 0, .5, .5], [.5, 0, .5, .5], [0, .5, .5, .5], [.5, .5, .5, .5]],
+    '4b': [[0, 0, 1, .55], [0, .55, 1 / 3, .45], [1 / 3, .55, 1 / 3, .45], [2 / 3, .55, 1 / 3, .45]],
+    '5': [[0, 0, .5, .6], [.5, 0, .5, .6], [0, .6, 1 / 3, .4], [1 / 3, .6, 1 / 3, .4], [2 / 3, .6, 1 / 3, .4]],
+    '3x3': [[0, 0, 1 / 3, 1 / 3], [1 / 3, 0, 1 / 3, 1 / 3], [2 / 3, 0, 1 / 3, 1 / 3], [0, 1 / 3, 1 / 3, 1 / 3], [1 / 3, 1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 3, 1 / 3, 1 / 3], [0, 2 / 3, 1 / 3, 1 / 3], [1 / 3, 2 / 3, 1 / 3, 1 / 3], [2 / 3, 2 / 3, 1 / 3, 1 / 3]]
+  };
   function openGrids() {
     let gap = A.LS.get('atelier.gap') || 'fin';
     const draw_ = (keep) => {
@@ -599,7 +601,7 @@
   }
   function placeGrid(k, gap) {
     const d = E.doc, s = visSlide(), m = Math.min(d.w, d.h), G0 = gap === 'aucun' ? 0 : gap === 'large' ? m * .045 : m * .015, M = gap === 'aucun' ? 0 : G0, W = d.w - M * 2, H = d.h - M * 2, gid = uid();
-    const frames = GRIDS[k].map(([x, y, w, h]) => ({ id: uid(), t: 'img', x: s * d.w + M + x * W + (x > 0 ? G0 / 2 : 0), y: M + y * H + (y > 0 ? G0 / 2 : 0), w: w * W - (x > 0 ? G0 / 2 : 0) - (x + w < .999 ? G0 / 2 : 0), h: h * H - (y > 0 ? G0 / 2 : 0) - (y + h < .999 ? G0 / 2 : 0), r: 0, op: 1, rad: gap === 'aucun' ? 0 : 3, z: 1, ox: 0, oy: 0 }));
+    const frames = GRIDS[k].map(([x, y, w, h]) => ({ id: uid(), t: 'img', x: s * d.w + M + x * W + (x > 0 ? G0 / 2 : 0), y: M + y * H + (y > 0 ? G0 / 2 : 0), w: w * W - (x > 0 ? G0 / 2 : 0) - (x + w < .999 ? G0 / 2 : 0), h: h * H - (y > 0 ? G0 / 2 : 0) - (y + h < .999 ? G0 / 2 : 0), r: 0, op: 1, rad: 0, z: 1, ox: 0, oy: 0 }));
     d.objs.splice(firstTextIdx(), 0, ...frames); E.sel = null; E.ms = []; commit(); refreshAll();
     A.openLibrary(ids => { ids.slice(0, frames.length).forEach((id, i) => { frames[i].mid = id }); commit(); refreshAll(); renderThumbs() });
   }
