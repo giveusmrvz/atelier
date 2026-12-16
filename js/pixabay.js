@@ -24,7 +24,7 @@
         const title = String(hit.tags || 'Image').split(',').slice(0, 2).join(', ');
         return `<div class="px-card ${chosen ? 'selected' : ''}" data-card="${hit.id}">
           <button type="button" data-px="${hit.id}" style="display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
-            <img src="${esc(hit.previewURL)}" alt="${esc(title)}" loading="lazy">
+            <img src="${esc(hit.webformatURL || hit.largeImageURL || hit.previewURL)}" alt="${esc(title)}" loading="lazy">
             ${chosen ? '<span class="px-check">✓</span>' : ''}
             <span class="px-meta"><b>${esc(title)}</b>Par ${esc(hit.user || 'Pixabay')}</span>
           </button>
@@ -122,11 +122,11 @@
         A.toast('Aucune image n’a pu être téléchargée.');
         return;
       }
-      await A.importFiles(files);
+      const importedIds = await A.importFiles(files);
       busy = false;
       A.closeModal();
-      A.toast(`${files.length} image${files.length > 1 ? 's' : ''} importée${files.length > 1 ? 's' : ''} dans ta bibliothèque.`);
-      onImported?.();
+      if (importedIds.length) A.toast(`${importedIds.length} image${importedIds.length > 1 ? 's' : ''} importée${importedIds.length > 1 ? 's' : ''}.`);
+      onImported?.(importedIds);
     }
 
     render();
