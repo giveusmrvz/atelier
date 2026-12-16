@@ -28,7 +28,7 @@
         const chosen = selected.has(hit.id);
         const title = String(hit.tags || 'Image').split(',').slice(0, 2).join(', ');
         return `<div class="px-card ${chosen ? 'selected' : ''}" data-card="${hit.id}" style="flex:0 0 ${cardWidth};width:${cardWidth};min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden">
-          <button type="button" data-px="${hit.id}" aria-pressed="${chosen ? 'true' : 'false'}" style="display:flex;flex-direction:column;align-items:stretch;flex:1 1 auto;width:100%;min-width:0;height:auto;min-height:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
+          <button type="button" data-px="${hit.id}" aria-pressed="${chosen ? 'true' : 'false'}" style="touch-action:manipulation;-webkit-tap-highlight-color:transparent;display:flex;flex-direction:column;align-items:stretch;flex:1 1 auto;width:100%;min-width:0;height:auto;min-height:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
             <img src="${esc(hit.webformatURL || hit.largeImageURL || hit.previewURL)}" alt="${esc(title)}" loading="lazy" style="display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover">
             ${chosen ? '<span class="px-check">✓</span>' : ''}
             <span class="px-meta"><b>${esc(title)}</b>Par ${esc(hit.user || 'Pixabay')}</span>
@@ -70,16 +70,15 @@
         </div>`, 'wide tall pixabay-sheet');
       el.querySelector('#pxClose').onclick = A.closeModal;
       el.querySelector('#pxForm').onsubmit = e => { e.preventDefault(); q = el.querySelector('#pxQuery').value.trim(); type = el.querySelector('#pxType').value; orientation = el.querySelector('#pxOrientation').value; page = 1; selected.clear(); search(true); };
-      el.querySelector('#pxGrid').onclick = e => {
-        const b = e.target.closest('button[data-px]');
-        if (!b) return;
-        e.preventDefault();
+
+      const grid = el.querySelector('#pxGrid');
+      let lastPointerSelection = null;
+      const toggleSelection = b => {
         const id = Number(b.dataset.px);
+        if (!Number.isFinite(id)) return;
         if (selected.has(id)) selected.delete(id);
         else if (selected.size < 8) selected.add(id);
         else { A.toast('Tu peux importer jusqu’à 8 images à la fois.'); return; }
-
-        // Mise à jour locale : ne pas reconstruire la fenêtre ni interrompre le geste tactile.
         const chosen = selected.has(id);
         const card = b.closest('.px-card');
         card?.classList.toggle('selected', chosen);
@@ -97,6 +96,23 @@
         importButton.disabled = selected.size === 0;
         importButton.textContent = 'Importer' + (selected.size ? ' ' + selected.size : '');
       };
+      grid.addEventListener('pointerup', e => {
+        const b = e.target.closest('button[data-px]');
+        if (!b || !grid.contains(b) || e.isPrimary === false || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        lastPointerSelection = { id: b.dataset.px, at: Date.now() };
+        e.preventDefault();
+        toggleSelection(b);
+      });
+      grid.addEventListener('click', e => {
+        const b = e.target.closest('button[data-px]');
+        if (!b || !grid.contains(b)) return;
+        if (lastPointerSelection && lastPointerSelection.id === b.dataset.px && Date.now() - lastPointerSelection.at < 900) {
+          e.preventDefault();
+          lastPointerSelection = null;
+          return;
+        }
+        toggleSelection(b);
+      });
       el.querySelector('#pxMore').onclick = () => { page++; search(false); };
       el.querySelector('#pxImport').onclick = importSelected;
       const count = el.querySelector('#pxCount');
