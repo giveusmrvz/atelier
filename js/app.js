@@ -65,6 +65,11 @@
     const userId = S.user?.id;
     if (!userId) throw new Error('Connecte-toi pour synchroniser tes projets.');
     if (!S.online) throw new Error('Connecte-toi à Internet pour synchroniser.');
+    // Inclure les modifications encore ouvertes dans l'éditeur avant l'envoi.
+    if (A.E?.doc) {
+      await A.saveNow?.();
+      if (A.E?.dirty) throw new Error('Le projet ouvert n’a pas pu être enregistré. Réessaie avant de synchroniser.');
+    }
     const sent = await Store.flush();
     if (S.user?.id !== userId) throw new Error('Le compte a changé pendant la synchronisation.');
     const data = await Store.pullRemote();
