@@ -1217,6 +1217,8 @@
     const box = $('#insp'), inn = $('#inspIn'); let D = null;
     const full = () => box.classList.contains('full');
     box.addEventListener('touchstart', e => {
+      // Le réordonnancement des calques gère lui-même le toucher long : ne pas déplacer le tiroir.
+      if (e.target.closest('.layer')) { D = null; return }
       if (!A.isMobile() || !box.classList.contains('open') || e.touches.length > 1) return;
       const t = e.touches[0]; D = { x: t.clientX, y: t.clientY, t: Date.now(), dir: null, drag: false, base: full() ? 0 : innerHeight * .4, onGrab: !!e.target.closest('#grab'), st: inn.scrollTop, h: e.target.closest('.filters,.fontcats,.chips') };
     }, { passive: true });
