@@ -508,3 +508,10 @@ svg.i.sm{width:16px;height:16px}
 .sheet.pixabay-sheet .px-state{width:100%;padding:36px 16px;text-align:center;color:var(--mute)}
 @media(max-width:900px){.px-tools{grid-template-columns:minmax(0,1fr) 1fr}.px-tools input,.px-tools button{grid-column:1/-1}}
 @media(max-width:600px){.sheet.pixabay-sheet{width:calc(100vw - 20px) !important;height:90vh !important;min-height:0;padding:18px;border-radius:22px}.px-tools{grid-template-columns:1fr 1fr}}
+
+/* ---------- Commandes d’alignement avec libellés ---------- */
+.aligns{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.aligns button{min-height:54px;height:auto;padding:7px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.aligns button span{font-size:10px;line-height:1.1;color:var(--mute);font-weight:500}
+.aligns button:hover{background:var(--accs);color:var(--acc)}
+.aligns button:hover span{color:var(--acc)}
