@@ -16,17 +16,26 @@
     location.hash = '';
   }
 
-  async function loadData() {
+  async function loadData(userId) {
     const merge = by => {
       S.spaces = by.spaces; S.projects = by.projects; S.media = by.media;
       if (!S.spaces.find(s => s.id === 'default')) S.spaces.unshift(A.clone(A.DEFSPACE));
       if (!S.spaces.find(s => s.id === S.space)) S.space = 'default';
     };
-    merge(await Store.loadLocal());
+    const local = await Store.loadLocal(userId);
+    if (S.user?.id !== userId) return false;
+    merge(local);
     if (S.online) {
-      try { merge(await Store.pullRemote()) }
-      catch (e) { console.warn(e); A.toast('Synchronisation impossible pour le moment : copie conservée sur cet appareil.', 4000) }
+      try {
+        const remote = await Store.pullRemote();
+        if (S.user?.id !== userId) return false;
+        merge(remote);
+      } catch (e) {
+        if (S.user?.id !== userId) return false;
+        console.warn(e); A.toast('Synchronisation impossible pour le moment : copie conservée sur cet appareil.', 4000);
+      }
     }
+    return S.user?.id === userId;
   }
 
   A.start = async () => {
@@ -39,7 +48,8 @@
       if (S.user && S.user.id !== session.user.id) clearAccountData();
       S.user = session.user;
       $('#auth').hidden = true;
-      await loadData();
+      const loaded = await loadData(session.user.id);
+      if (!loaded || S.user?.id !== session.user.id) return;
       started = true;
       $('#boot')?.remove();
       route();
