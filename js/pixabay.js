@@ -19,18 +19,30 @@
   A.openPixabay = onImported => {
     let q = '', type = 'all', orientation = 'all', page = 1, hits = [], selected = new Set(), busy = false, total = 0;
     const render = (state = '') => {
+      const columns = window.innerWidth <= 600 ? 2 : window.innerWidth <= 900 ? 3 : 4;
+      const gap = columns === 2 ? 9 : columns === 3 ? 10 : 14;
+      const cardWidth = `calc((100% - ${gap * (columns - 1)}px) / ${columns})`;
+      const gridStyle = `display:flex;flex-direction:column;align-items:stretch;gap:${gap}px;flex:1 1 auto;width:100%;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;`;
+      const rowStyle = `display:flex;align-items:stretch;gap:${gap}px;width:100%;flex:0 0 auto;`;
       const cards = hits.map(hit => {
         const chosen = selected.has(hit.id);
         const title = String(hit.tags || 'Image').split(',').slice(0, 2).join(', ');
-        return `<div class="px-card ${chosen ? 'selected' : ''}" data-card="${hit.id}">
-          <button type="button" data-px="${hit.id}" style="display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
-            <img src="${esc(hit.webformatURL || hit.largeImageURL || hit.previewURL)}" alt="${esc(title)}" loading="lazy">
+        return `<div class="px-card ${chosen ? 'selected' : ''}" data-card="${hit.id}" style="flex:0 0 ${cardWidth};width:${cardWidth};min-width:0;display:flex;flex-direction:column;position:relative;overflow:hidden">
+          <button type="button" data-px="${hit.id}" style="display:flex;flex-direction:column;align-items:stretch;flex:1 1 auto;width:100%;min-width:0;height:auto;min-height:0;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer">
+            <img src="${esc(hit.webformatURL || hit.largeImageURL || hit.previewURL)}" alt="${esc(title)}" loading="lazy" style="display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover">
             ${chosen ? '<span class="px-check">✓</span>' : ''}
             <span class="px-meta"><b>${esc(title)}</b>Par ${esc(hit.user || 'Pixabay')}</span>
           </button>
           <a href="${esc(hit.pageURL)}" target="_blank" rel="noopener noreferrer" class="px-meta" style="display:block;text-decoration:underline">Voir sur Pixabay</a>
         </div>`;
-      }).join('');
+      });
+      const rows = [];
+      for (let i = 0; i < cards.length; i += columns) {
+        rows.push(`<div class="px-row" style="${rowStyle}">${cards.slice(i, i + columns).join('')}</div>`);
+      }
+      const gridContent = state
+        ? `<div class="px-state" style="width:100%;padding:36px 16px;text-align:center">${esc(state)}</div>`
+        : rows.join('') || '<div class="px-state" style="width:100%;padding:36px 16px;text-align:center">Saisis un mot-clé pour commencer.</div>';
       const el = A.modal(`<div class="mhead"><h2>Explorer Pixabay</h2><button class="btn icon ghost" id="pxClose" aria-label="Fermer">×</button></div>
         <form class="px-tools" id="pxForm">
           <input id="pxQuery" type="search" maxlength="100" placeholder="Rechercher une image…" value="${esc(q)}" aria-label="Mots-clés">
@@ -48,7 +60,7 @@
           <button class="btn primary" type="submit" ${busy ? 'disabled' : ''}>Rechercher</button>
         </form>
         <div class="px-credit">Images fournies par <b>Pixabay</b>. Sélectionne les visuels à importer dans ta bibliothèque.</div>
-        <div class="px-grid" id="pxGrid">${state ? `<div class="px-state">${esc(state)}</div>` : cards || '<div class="px-state">Saisis un mot-clé pour commencer.</div>'}</div>
+        <div class="px-grid" id="pxGrid" style="${gridStyle}">${gridContent}</div>
         <div class="row" style="justify-content:space-between;align-items:center">
           <span class="muted" id="pxCount">${hits.length ? hits.length + ' résultats' : ''}</span>
           <div style="display:flex;gap:8px">
