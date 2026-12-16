@@ -173,6 +173,26 @@
       for (let i = 0; i < d.n; i++) { const x0 = V.x + i * sw, mg = Math.min(d.w, d.h) * .06 * V.z; c.strokeRect(x0 + mg, V.y + mg, sw - mg * 2, sh - mg * 2); c.beginPath(); for (const f of [1 / 3, 2 / 3]) { c.moveTo(x0 + sw * f, V.y); c.lineTo(x0 + sw * f, V.y + sh); c.moveTo(x0, V.y + sh * f); c.lineTo(x0 + sw, V.y + sh * f) } c.stroke() }
       c.restore();
     }
+    // Instagram recommended safe area: editor-only overlay, never part of exports.
+    {
+      const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
+      const mx = d.w * (portrait ? .07 : square ? .06 : .05);
+      const mt = d.h * (portrait ? .12 : square ? .06 : .07);
+      const mb = d.h * (portrait ? .19 : square ? .06 : .07);
+      c.save();
+      for (let i = 0; i < d.n; i++) {
+        if (slide && i !== E.cur) continue;
+        const x = V.x + i * sw, y = V.y, l = mx * V.z, t = mt * V.z, b = mb * V.z;
+        c.fillStyle = 'rgba(8,8,10,.13)';
+        c.fillRect(x, y, sw, t); c.fillRect(x, y + sh - b, sw, b);
+        c.fillRect(x, y + t, l, sh - t - b); c.fillRect(x + sw - l, y + t, l, sh - t - b);
+        c.strokeStyle = 'rgba(255,190,92,.9)'; c.lineWidth = 1; c.setLineDash([5, 4]);
+        c.strokeRect(x + l, y + t, sw - l * 2, sh - t - b);
+        c.setLineDash([]); c.fillStyle = 'rgba(255,190,92,.95)'; c.font = '600 9px Geist, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'bottom';
+        c.fillText('ZONE CONSEILLÉE INSTAGRAM', x + l + 5, y + t - 5);
+      }
+      c.restore();
+    }
     if (isMulti()) {
       const list = selSet(); c.save(); c.strokeStyle = '#A68BFF'; c.lineWidth = 1.5; c.setLineDash([4, 4]);
       for (const m of list) { const cs = corners(m).map(scr); c.beginPath(); cs.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); c.stroke() }
@@ -227,13 +247,31 @@
   const PT = new Map(); let G = null;
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
   function snapMove(o) {
-    const d = E.doc, th = 7 / V.z, bx = aabb(o), X = [], Y = [0, d.h / 2, d.h]; E.guides = [];
+    const d = E.doc, th = 8 / V.z, bx = aabb(o), X = [], Y = [0, d.h / 2, d.h]; E.guides = [];
+    const peers = d.objs.filter(q => q !== o && !q.hid);
     for (let i = 0; i <= d.n; i++) { X.push(i * d.w); if (i < d.n) X.push(i * d.w + d.w / 2) }
-    for (const q of d.objs) { if (q === o || q.hid) continue; const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
+    for (const q of peers) { const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
     const cxx = (bx.l + bx.r) / 2, cyy = (bx.t + bx.b) / 2; let bdx = null, gx = null, bdy = null, gy = null;
     for (const x of X) for (const v of [bx.l, cxx, bx.r]) { const dd = x - v; if (Math.abs(dd) < th && (bdx == null || Math.abs(dd) < Math.abs(bdx))) { bdx = dd; gx = x } }
     for (const y of Y) for (const v of [bx.t, cyy, bx.b]) { const dd = y - v; if (Math.abs(dd) < th && (bdy == null || Math.abs(dd) < Math.abs(bdy))) { bdy = dd; gy = y } }
-    if (bdx != null) { o.x += bdx; E.guides.push({ x: gx }) } if (bdy != null) { o.y += bdy; E.guides.push({ y: gy }) }
+    const overlaps = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1) > -th * 2;
+    for (let i = 0; i < peers.length; i++) for (let j = i + 1; j < peers.length; j++) {
+      const a = aabb(peers[i]), b = aabb(peers[j]);
+      if (overlaps(a.t, a.b, b.t, b.b)) {
+        const [left, right] = a.l <= b.l ? [a, b] : [b, a], gap = right.l - left.r;
+        if (gap >= -th && gap < d.w * .5) for (const target of [left.l - gap - (bx.r - bx.l), right.r + gap]) {
+          const delta = target - bx.l; if (Math.abs(delta) < th && (bdx == null || Math.abs(delta) < Math.abs(bdx))) { bdx = delta; gx = target }
+        }
+      }
+      if (overlaps(a.l, a.r, b.l, b.r)) {
+        const [top, bottom] = a.t <= b.t ? [a, b] : [b, a], gap = bottom.t - top.b;
+        if (gap >= -th && gap < d.h * .5) for (const target of [top.t - gap - (bx.b - bx.t), bottom.b + gap]) {
+          const delta = target - bx.t; if (Math.abs(delta) < th && (bdy == null || Math.abs(delta) < Math.abs(bdy))) { bdy = delta; gy = target }
+        }
+      }
+    }
+    if (bdx != null) { o.x += bdx; E.guides.push({ x: gx }) }
+    if (bdy != null) { o.y += bdy; E.guides.push({ y: gy }) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
   let lastTap = 0;
@@ -439,7 +477,7 @@
     if (!ids.length) return;
     if (A.isClassic(E.doc)) return ids.length === 1 ? placePhotos(ids) : placeInSlides(ids, visSlide(), true);
     if (ids.length < 2) return placePhotos(ids);
-    let style = 'pano', seed = 0, first = true;
+    let style = ids.length > 9 ? 'grille3' : 'pano', seed = 0, first = true;
     const draw_ = () => {
       const res = A.autoLayout({ ...E.doc }, ids, style, seed), empty = !E.doc.objs.some(o => o.t === 'img' && o.mid) && E.doc.objs.length < 4;
       const prev = { ...clone(E.doc), objs: res.objs, n: res.n };
