@@ -25,17 +25,35 @@
   const undo = () => { if (E.hi > 0) { E.hi--; applySnap(E.hist[E.hi]) } };
   const redo = () => { if (E.hi < E.hist.length - 1) { E.hi++; applySnap(E.hist[E.hi]) } };
   function updUndo() { $('#undoBtn').disabled = E.hi <= 0; $('#redoBtn').disabled = E.hi >= E.hist.length - 1 }
-  let saveT;
+  let saveT, savePromise = null;
   function markDirty() { E.dirty = true; setStatus('pending'); clearTimeout(saveT); saveT = setTimeout(save, 700) }
   async function save() {
-    if (!E.doc) return; if (E.saving) { E.again = true; return } if (!E.dirty) return;
-    E.saving = true; E.dirty = false; const d = E.doc; d.up = Date.now();
-    try {
-      d.thumb = A.makeThumb(d); await Store.put('projects', d);
-      const i = S.projects.findIndex(p => p.id === d.id), c = clone(d); if (i >= 0) S.projects[i] = c; else S.projects.push(c);
-      setStatus(E.dirty ? 'pending' : 'ok');
-    } catch (e) { console.error(e); E.dirty = true; setStatus('err'); setTimeout(save, 4000) }
-    E.saving = false; if (E.again) { E.again = false; save() }
+    if (!E.doc) return;
+    if (E.saving) { E.again = true; return savePromise; }
+    if (!E.dirty) return;
+    clearTimeout(saveT);
+    E.saving = true; E.dirty = false;
+    const d = E.doc;
+    d.up = Date.now();
+    savePromise = (async () => {
+      try {
+        d.thumb = A.makeThumb(d);
+        await Store.put('projects', d);
+        const i = S.projects.findIndex(p => p.id === d.id), c = clone(d);
+        if (i >= 0) S.projects[i] = c; else S.projects.push(c);
+        setStatus(E.dirty ? 'pending' : 'ok');
+      } catch (e) {
+        console.error(e); E.dirty = true; setStatus('err');
+        saveT = setTimeout(save, 4000);
+      } finally {
+        E.saving = false;
+        if (E.again) {
+          E.again = false;
+          if (E.dirty) await save();
+        }
+      }
+    })();
+    return savePromise;
   }
   A.saveNow = save;
 
