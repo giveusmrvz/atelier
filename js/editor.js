@@ -118,7 +118,7 @@
   const ro = new ResizeObserver(() => { if (E.doc) { resize(); if (E.view === 'slide') goSlide(E.cur, false) } }); ro.observe(cv);
   const area = () => {
     const W = cv.clientWidth, H = cv.clientHeight, m = A.isMobile();
-    const top = m ? 72 : 88, bot = m ? (isDesign() ? 110 : 170) : (isDesign() ? 40 : 104), left = m ? 12 : 92, right = m ? 12 : (selObj() || E.panel ? 332 : 92);
+    const top = m ? 72 : 88, bot = m ? (isDesign() ? 110 : 170) : (isDesign() ? 40 : 104), left = m ? 12 : 92, right = m ? 12 : (E.panel === 'layers' ? 456 : (selObj() || E.panel ? 332 : 92));
     return { x: left, y: top, w: Math.max(80, W - left - right), h: Math.max(80, H - top - bot) };
   };
   function fit(all) {
