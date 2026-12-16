@@ -377,7 +377,13 @@
         <div class="row"><button class="btn" id="mNo">${pick ? 'Annuler' : 'Fermer'}</button>${pick ? `<button class="btn primary" id="mOk" ${sel.length ? '' : 'disabled'}>Ajouter${sel.length ? ' ' + sel.length : ''}</button>` : ''}</div>`, 'wide tall', !first);
       first = false;
       el.querySelector('#libIn').onchange = async e => { const ids = await A.importFiles(e.target.files); if (pick) sel.push(...(opts.multi === false ? ids.slice(0, 1) : ids)); paint() };
-      el.querySelector('#pixabayBtn').onclick = () => { A.closeModal(); A.openPixabay(() => A.openLibrary(pick, opts)) };
+      el.querySelector('#pixabayBtn').onclick = () => {
+        A.closeModal();
+        A.openPixabay(ids => {
+          if (pick) { if (ids.length) pick(opts.multi === false ? ids.slice(0, 1) : ids); }
+          else A.openLibrary(null);
+        });
+      };
       el.querySelector('#mNo').onclick = A.closeModal;
       el.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => { trash = b.dataset.lt === '1'; paint() });
       const sc = el.querySelector('.lib'); if (paint.top) sc.scrollTop = paint.top; sc.onscroll = () => paint.top = sc.scrollTop;
