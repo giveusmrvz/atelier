@@ -692,7 +692,7 @@
     const draw_ = (keep) => {
       const el = A.modal(`<div class="mhead"><h2>Grille photo</h2><button class="btn icon ghost" id="mNo" aria-label="Fermer"><svg class="i"><use href="#i-x"/></svg></button></div>
         <div class="seg" data-seg="gap">${[['aucun', 'Collé'], ['fin', 'Fin'], ['large', 'Aéré']].map(([k, l]) => `<button data-gap="${k}" class="${gap === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div class="grids">${Object.entries(GRIDS).map(([k, cells]) => `<button data-grid="${k}" title="${k === '3x3' ? 'Grille 3 × 3' : 'Disposition ' + k}" aria-label="${k === '3x3' ? 'Grille 3 × 3' : 'Disposition ' + k}"><span>${cells.map(([x, y, w, h]) => `<i style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`).join('')}</span></button>`).join('')}</div>`, false, keep);
+        <div class="grids">${Object.entries(GRIDS).map(([k, cells]) => `<button data-grid="${k}" title="${k === '3x3' ? 'Grille 3 × 3' : 'Disposition ' + k}" aria-label="${k === '3x3' ? 'Grille 3 × 3' : 'Disposition ' + k}"><span>${cells.map(([x, y, w, h]) => `<i style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`).join('')}</span><small>${k === '3x3' ? '3 × 3' : esc(k)}</small></button>`).join('')}</div>`, false, keep);
       el.querySelector('#mNo').onclick = A.closeModal;
       el.querySelectorAll('[data-gap]').forEach(b => b.onclick = () => { gap = b.dataset.gap; A.LS.set('atelier.gap', gap); draw_(1) });
       el.querySelectorAll('[data-grid]').forEach(b => b.onclick = () => { A.closeModal(); placeGrid(b.dataset.grid, gap) });
