@@ -523,20 +523,25 @@
     const d = E.doc, selected = selObj(), s = clamp(targetSlide, 0, d.n - 1);
     const media = [...new Set(ids)].map(A.mediaById).filter(m => m && m.w > 0 && m.h > 0);
     if (!media.length) return;
-    if (media.length === 1 && selected && selected.t === 'img' && slideOf(selected) === s) {
-      selected.mid = media[0].id; selected.ox = 0; selected.oy = 0; selected.z = 1; selected.rad = 0;
-      E.cur = s; commit(); refreshAll(); renderThumbs(); return;
-    }
     const margin = Math.min(d.w, d.h) * .045, gap = Math.min(d.w, d.h) * .018;
-    let last = null;
-    if (media.length === 1) {
-      const m = media[0], scale = Math.min(d.w * .84 / m.w, d.h * .84 / m.h), w = m.w * scale, h = m.h * scale;
+    const frames = d.objs.filter(o => o.t === 'img' && !o.mid && slideOf(o) === s);
+    if (selected && selected.t === 'img' && !selected.mid && slideOf(selected) === s) {
+      frames.splice(frames.indexOf(selected), 1); frames.unshift(selected);
+    }
+    let last = null, index = 0;
+    for (; index < media.length && index < frames.length; index++) {
+      const frame = frames[index], m = media[index];
+      frame.mid = m.id; frame.ox = 0; frame.oy = 0; frame.z = 1; frame.rad = 0; last = frame;
+    }
+    const remaining = media.slice(index);
+    if (remaining.length === 1) {
+      const m = remaining[0], scale = Math.min(d.w * .84 / m.w, d.h * .84 / m.h), w = m.w * scale, h = m.h * scale;
       last = { id: uid(), t: 'img', x: s * d.w + (d.w - w) / 2, y: (d.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
       d.objs.push(last);
-    } else {
-      const cols = Math.max(1, Math.min(media.length, Math.ceil(Math.sqrt(media.length * d.w / d.h))));
-      const rows = Math.ceil(media.length / cols), cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols, cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
-      media.forEach((m, i) => {
+    } else if (remaining.length > 1) {
+      const cols = Math.max(1, Math.min(remaining.length, Math.ceil(Math.sqrt(remaining.length * d.w / d.h))));
+      const rows = Math.ceil(remaining.length / cols), cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols, cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
+      remaining.forEach((m, i) => {
         const col = i % cols, row = Math.floor(i / cols), x = s * d.w + margin + col * (cellW + gap), y = margin + row * (cellH + gap);
         const scale = Math.min(cellW / m.w, cellH / m.h), w = m.w * scale, h = m.h * scale;
         last = { id: uid(), t: 'img', x: x + (cellW - w) / 2, y: y + (cellH - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
