@@ -327,7 +327,7 @@
     if (dy != null) { o.y += dy; E.guides.push({ y: gy }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
-  let lastTap = 0;
+  let lastTap = 0, lastHitCycle = null;
   let lpTimer;
   cv.addEventListener('pointerdown', e => {
     if (!E.doc) return; cv.setPointerCapture(e.pointerId); A.closePop(); const lp = local(e); PT.set(e.pointerId, lp);
@@ -354,7 +354,24 @@
       }
     }
     const hs = hits(p);
-    let t = hs[0] || null;
+    let t = hs[0] || null, cycled = false;
+    if (hs.length > 1) {
+      const now = Date.now(), ids = hs.map(x => x.id), key = ids.join('|');
+      const sameSpot = lastHitCycle && lastHitCycle.key === key && now - lastHitCycle.time < 1200 &&
+        Math.hypot(lp.x - lastHitCycle.x, lp.y - lastHitCycle.y) <= (e.pointerType === 'touch' ? 34 : 14);
+      const selectedTextDoubleTap = sameSpot && E.sel === lastHitCycle.id && E.doc.objs.some(x => x.id === E.sel && x.t === 'text') && now - lastHitCycle.time < 320;
+      if (e.altKey || (sameSpot && !selectedTextDoubleTap)) {
+        const current = hs.findIndex(x => x.id === E.sel);
+        const index = e.altKey ? (current + 1 + hs.length) % hs.length :
+          ((lastHitCycle.index + 1) % hs.length);
+        t = hs[index]; cycled = true;
+        lastHitCycle = { key, index, id: t.id, x: lp.x, y: lp.y, time: now };
+        A.toast(`Élément ${index + 1}/${hs.length} : ${nameOf(t)}`, 1300);
+      } else {
+        const index = 0;
+        lastHitCycle = { key, index, id: t.id, x: lp.x, y: lp.y, time: now };
+      }
+    } else lastHitCycle = null;
     clearTimeout(lpTimer);
     if (t && e.pointerType === 'touch' && !E.multi) lpTimer = setTimeout(() => { if (G && !G.moved && PT.size === 1) { if (E.sel !== t.id) { E.sel = null; E.ms = [] } E.multi = true; toggleMulti(t); A.buzz?.(25); A.toast('Sélection multiple : touche d’autres éléments'); G = { m: 'dead' } } }, 480);
     if (t && (e.shiftKey || E.multi)) { if (e.pointerType === 'mouse') { toggleMulti(t); G = { m: 'dead' }; return } G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tapMulti: t }; return }
@@ -364,7 +381,7 @@
     if (t && e.pointerType !== 'mouse' && t.id !== E.sel) { G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tap: t }; return }
     if (t && E.view === 'slide' && slideAt(p) !== E.cur && slideAt(p) != null) { G = { m: 'swipe', lp, pd: p, vx: V.x, vy: V.y, moved: false }; return }
     if (t) {
-      const now = Date.now(), dbl = t.id === E.sel && now - lastTap < 320; lastTap = now;
+      const now = Date.now(), dbl = !cycled && t.id === E.sel && now - lastTap < 320; lastTap = now;
       if (t.id !== E.sel) select(t.id);
       G = { m: 'move', o: t, o0: clone(t), p0: p, lp, moved: false, dbl, wasSel: t.id === E.sel }; return;
     }
@@ -533,7 +550,7 @@
     if (selected && selected.t === 'img' && !selected.mid && slideOf(selected) === s) {
       frames.splice(frames.indexOf(selected), 1); frames.unshift(selected);
     }
-    let last = null;
+    let last = null, newPhotos = [];
     const canFillFrames = frames.length >= media.length;
     if (frames.length && !canFillFrames) d.objs = d.objs.filter(o => !frames.includes(o));
     if (canFillFrames) {
@@ -545,7 +562,7 @@
     if (remaining.length === 1) {
       const m = remaining[0], scale = Math.min(d.w * .84 / m.w, d.h * .84 / m.h), w = m.w * scale, h = m.h * scale;
       last = { id: uid(), t: 'img', x: s * d.w + (d.w - w) / 2, y: (d.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
-      d.objs.push(last);
+      newPhotos.push(last);
     } else if (remaining.length > 1) {
       const cols = Math.max(1, Math.min(remaining.length, Math.ceil(Math.sqrt(remaining.length * d.w / d.h))));
       const rows = Math.ceil(remaining.length / cols), cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols, cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
@@ -553,9 +570,10 @@
         const col = i % cols, row = Math.floor(i / cols), x = s * d.w + margin + col * (cellW + gap), y = margin + row * (cellH + gap);
         const scale = Math.min(cellW / m.w, cellH / m.h), w = m.w * scale, h = m.h * scale;
         last = { id: uid(), t: 'img', x: x + (cellW - w) / 2, y: y + (cellH - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
-        d.objs.push(last);
+        newPhotos.push(last);
       });
     }
+    if (newPhotos.length) d.objs.splice(firstTextIdx(), 0, ...newPhotos);
     const oldSlide = E.cur; E.cur = s; E.sel = last?.id || null; E.ms = []; E.multi = false; E.crop = false;
     commit(); renderSlides(); renderThumbs(); refreshAll();
     if (E.view === 'slide' && oldSlide !== s) goSlide(s, false);
