@@ -2,7 +2,7 @@
 (function (A) {
   'use strict';
   const { $, $$, esc, clone, uid, clamp, S, Store } = A;
-  const E = A.E = { doc: null, sel: null, hist: [], hi: -1, dirty: false, saving: false, again: false, cur: 0, guides: [], crop: false, panel: null, view: A.LS.get('atelier.view') || (A.isMobile() ? 'slide' : 'canvas') };
+  const E = A.E = { doc: null, sel: null, hist: [], hi: -1, dirty: false, saving: false, again: false, cur: 0, guides: [], dimGuides: null, crop: false, panel: null, view: A.LS.get('atelier.view') || (A.isMobile() ? 'slide' : 'canvas') };
   const V = A.V = { z: .3, x: 0, y: 0 };
   const cv = $('#cv'), cx = cv.getContext('2d');
   $('#ed').addEventListener('scroll', e => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0 });
@@ -168,7 +168,31 @@
       if (sw > 140) { c.fillStyle = lum(d.bg.c1) > 150 ? 'rgba(15,14,12,.55)' : 'rgba(243,238,230,.7)'; c.font = '500 13px Geist, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillText('Ajouter une photo', cxs, cys - 10 + r + 10) }
     }
     c.strokeStyle = '#A68BFF'; c.lineWidth = 1;
-    for (const g of E.guides) { c.beginPath(); if (g.x != null) { const x = V.x + g.x * V.z; c.moveTo(x, V.y - 14); c.lineTo(x, V.y + sh + 14) } else { const y = V.y + g.y * V.z; c.moveTo(V.x - 14, y); c.lineTo(V.x + TW * V.z + 14, y) } c.stroke() }
+    for (const g of E.guides) {
+      if (g.gapX) {
+        const q = g.gapX, y = V.y + q.y * V.z, x1 = V.x + q.a * V.z, x2 = V.x + q.b * V.z, x3 = V.x + q.c * V.z, x4 = V.x + q.d * V.z;
+        for (const [a, b] of [[x1, x2], [x3, x4]]) { c.beginPath(); c.moveTo(a, y); c.lineTo(b, y); c.moveTo(a, y - 4); c.lineTo(a, y + 4); c.moveTo(b, y - 4); c.lineTo(b, y + 4); c.stroke() }
+        c.fillStyle = '#A68BFF'; c.font = '600 10px Geist Mono, monospace'; c.textAlign = 'center'; c.textBaseline = 'bottom';
+        c.fillText(Math.round(Math.abs(q.b - q.a)) + ' px', (x1 + x2) / 2, y - 5); c.fillText(Math.round(Math.abs(q.d - q.c)) + ' px', (x3 + x4) / 2, y - 5);
+      } else if (g.gapY) {
+        const q = g.gapY, x = V.x + q.x * V.z, y1 = V.y + q.a * V.z, y2 = V.y + q.b * V.z, y3 = V.y + q.c * V.z, y4 = V.y + q.d * V.z;
+        for (const [a, b] of [[y1, y2], [y3, y4]]) { c.beginPath(); c.moveTo(x, a); c.lineTo(x, b); c.moveTo(x - 4, a); c.lineTo(x + 4, a); c.moveTo(x - 4, b); c.lineTo(x + 4, b); c.stroke() }
+        c.fillStyle = '#A68BFF'; c.font = '600 10px Geist Mono, monospace'; c.textAlign = 'left'; c.textBaseline = 'middle';
+        c.fillText(Math.round(Math.abs(q.b - q.a)) + ' px', x + 6, (y1 + y2) / 2); c.fillText(Math.round(Math.abs(q.d - q.c)) + ' px', x + 6, (y3 + y4) / 2);
+      } else {
+        c.beginPath();
+        if (g.x != null) { const x = V.x + g.x * V.z; c.moveTo(x, V.y - 14); c.lineTo(x, V.y + sh + 14) }
+        else if (g.y != null) { const y = V.y + g.y * V.z; c.moveTo(V.x - 14, y); c.lineTo(V.x + TW * V.z + 14, y) }
+        c.stroke();
+      }
+    }
+    if (E.dimGuides && selObj()) {
+      const label = Math.round(E.dimGuides.w) + ' × ' + Math.round(E.dimGuides.h) + ' px';
+      c.font = '600 11px Geist Mono, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      const w = c.measureText(label).width + 18, h = 26, b = aabb(selObj()), p = scr({ x: (b.l + b.r) / 2, y: b.t });
+      A.rr(c, p.x - w / 2, p.y - 34, w, h, 13); c.fillStyle = '#A68BFF'; c.fill();
+      c.fillStyle = '#0F0E0C'; c.fillText(label, p.x, p.y - 21);
+    }
     if (E.grid) {
       c.save(); c.strokeStyle = 'rgba(166,139,255,.55)'; c.lineWidth = 1; c.setLineDash([3, 5]);
       for (let i = 0; i < d.n; i++) { const x0 = V.x + i * sw, mg = Math.min(d.w, d.h) * .06 * V.z; c.strokeRect(x0 + mg, V.y + mg, sw - mg * 2, sh - mg * 2); c.beginPath(); for (const f of [1 / 3, 2 / 3]) { c.moveTo(x0 + sw * f, V.y); c.lineTo(x0 + sw * f, V.y + sh); c.moveTo(x0, V.y + sh * f); c.lineTo(x0 + sw, V.y + sh * f) } c.stroke() }
@@ -191,6 +215,18 @@
         c.strokeRect(x + l, y + t, sw - l * 2, sh - t - b);
         c.setLineDash([]); c.fillStyle = 'rgba(255,190,92,.95)'; c.font = '600 9px Geist, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'bottom';
         c.fillText('ZONE CONSEILLÉE INSTAGRAM', x + l + 5, y + t - 5);
+      }
+      const movingPhoto = G && G.m === 'move' ? selObj() : null;
+      if (movingPhoto && movingPhoto.t === 'img' && !movingPhoto.hid) {
+        const si = clamp(Math.floor((movingPhoto.x + movingPhoto.w / 2) / d.w), 0, d.n - 1);
+        if (si === i) {
+          const bnd = aabb(movingPhoto), safe = bnd.l >= si * d.w + mx && bnd.r <= (si + 1) * d.w - mx && bnd.t >= mt && bnd.b <= d.h - mb;
+          const status = safe ? 'DANS LA ZONE' : 'HORS ZONE';
+          c.font = '700 10px Geist, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle';
+          const tw = c.measureText(status).width + 16, bx = x + sw - l - 5, by = y + sh - b - 8;
+          A.rr(c, bx - tw, by - 10, tw, 20, 10); c.fillStyle = safe ? 'rgba(57,155,105,.95)' : 'rgba(194,126,56,.95)'; c.fill();
+          c.fillStyle = '#FFFFFF'; c.fillText(status, bx - 8, by);
+        }
       }
       c.restore();
     }
@@ -248,31 +284,47 @@
   const PT = new Map(); let G = null;
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
   function snapMove(o) {
-    const d = E.doc, th = 8 / V.z, bx = aabb(o), X = [], Y = [0, d.h / 2, d.h]; E.guides = [];
+    const d = E.doc, th = 12 / Math.max(.05, V.z), bx = aabb(o), X = [], Y = [0, d.h / 2, d.h];
     const peers = d.objs.filter(q => q !== o && !q.hid);
+    E.guides = [];
     for (let i = 0; i <= d.n; i++) { X.push(i * d.w); if (i < d.n) X.push(i * d.w + d.w / 2) }
     for (const q of peers) { const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
-    const cxx = (bx.l + bx.r) / 2, cyy = (bx.t + bx.b) / 2; let bdx = null, gx = null, bdy = null, gy = null;
-    for (const x of X) for (const v of [bx.l, cxx, bx.r]) { const dd = x - v; if (Math.abs(dd) < th && (bdx == null || Math.abs(dd) < Math.abs(bdx))) { bdx = dd; gx = x } }
-    for (const y of Y) for (const v of [bx.t, cyy, bx.b]) { const dd = y - v; if (Math.abs(dd) < th && (bdy == null || Math.abs(dd) < Math.abs(bdy))) { bdy = dd; gy = y } }
-    const overlaps = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1) > -th * 2;
+    const cx0 = (bx.l + bx.r) / 2, cy0 = (bx.t + bx.b) / 2;
+    let dx = null, gx = null, dy = null, gy = null, gapX = null, gapY = null;
+    const takeX = (delta, target, gap) => { if (Math.abs(delta) < th && (dx == null || Math.abs(delta) < Math.abs(dx))) { dx = delta; gx = target; gapX = gap || null } };
+    const takeY = (delta, target, gap) => { if (Math.abs(delta) < th && (dy == null || Math.abs(delta) < Math.abs(dy))) { dy = delta; gy = target; gapY = gap || null } };
+    for (const x of X) for (const edge of [bx.l, cx0, bx.r]) takeX(x - edge, x, null);
+    for (const y of Y) for (const edge of [bx.t, cy0, bx.b]) takeY(y - edge, y, null);
+    const overlaps = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1) > -th;
     for (let i = 0; i < peers.length; i++) for (let j = i + 1; j < peers.length; j++) {
       const a = aabb(peers[i]), b = aabb(peers[j]);
-      if (overlaps(a.t, a.b, b.t, b.b)) {
-        const [left, right] = a.l <= b.l ? [a, b] : [b, a], gap = right.l - left.r;
-        if (gap >= -th && gap < d.w * .5) for (const target of [left.r + gap, right.l - gap - (bx.r - bx.l)]) {
-          const delta = target - bx.l; if (Math.abs(delta) < th && (bdx == null || Math.abs(delta) < Math.abs(bdx))) { bdx = delta; gx = target }
+      if (overlaps(a.t, a.b, b.t, b.b) && overlaps(bx.t, bx.b, a.t, a.b)) {
+        const [left, right] = a.l <= b.l ? [a, b] : [b, a], space = right.l - left.r, free = space - (bx.r - bx.l);
+        if (free >= 0) {
+          const half = free / 2, target = left.r + half;
+          takeX(target - bx.l, target, { gapX: { a: left.r, b: target, c: target + (bx.r - bx.l), d: right.l, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
+        }
+        if (space >= 0) {
+          const before = left.l - space - (bx.r - bx.l), after = right.r + space;
+          takeX(before - bx.l, before, { gapX: { a: before + (bx.r - bx.l), b: left.l, c: left.l + space, d: left.l + space, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
+          takeX(after - bx.l, after, { gapX: { a: right.r, b: after, c: after + space, d: after + space, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
         }
       }
-      if (overlaps(a.l, a.r, b.l, b.r)) {
-        const [top, bottom] = a.t <= b.t ? [a, b] : [b, a], gap = bottom.t - top.b;
-        if (gap >= -th && gap < d.h * .5) for (const target of [top.b + gap, bottom.t - gap - (bx.b - bx.t)]) {
-          const delta = target - bx.t; if (Math.abs(delta) < th && (bdy == null || Math.abs(delta) < Math.abs(bdy))) { bdy = delta; gy = target }
+      if (overlaps(a.l, a.r, b.l, b.r) && overlaps(bx.l, bx.r, a.l, a.r)) {
+        const [top, bottom] = a.t <= b.t ? [a, b] : [b, a], space = bottom.t - top.b, free = space - (bx.b - bx.t);
+        if (free >= 0) {
+          const half = free / 2, target = top.b + half;
+          takeY(target - bx.t, target, { gapY: { a: top.b, b: target, c: target + (bx.b - bx.t), d: bottom.t, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
+        }
+        if (space >= 0) {
+          const before = top.t - space - (bx.b - bx.t), after = bottom.b + space;
+          takeY(before - bx.t, before, { gapY: { a: before + (bx.b - bx.t), b: top.t, c: top.t + space, d: top.t + space, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
+          takeY(after - bx.t, after, { gapY: { a: bottom.b, b: after, c: after + space, d: after + space, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
         }
       }
     }
-    if (bdx != null) { o.x += bdx; E.guides.push({ x: gx }) }
-    if (bdy != null) { o.y += bdy; E.guides.push({ y: gy }) }
+    if (dx != null) { o.x += dx; E.guides.push({ x: gx }); if (gapX) E.guides.push(gapX) }
+    if (dy != null) { o.y += dy; E.guides.push({ y: gy }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
   let lastTap = 0;
@@ -356,6 +408,23 @@
       const sx = [-1, 1, 1, -1][G.i], sy = [-1, -1, 1, 1][G.i]; let w = Math.max(20, lx * sx), h = Math.max(20, ly * sy);
       const uni = o.t === 'text' || (o.t === 'img' && !e.shiftKey) || (o.t === 'shape' && e.shiftKey);
       if (uni) { const k = Math.max(.05, (lx * sx * o0.w + ly * sy * o0.h) / (o0.w * o0.w + o0.h * o0.h)); w = o0.w * k; h = o0.h * k; if (o.t === 'text') o.fs = Math.max(6, o0.fs * k) }
+      const tol = 12 / Math.max(.05, V.z), peers = E.doc.objs.filter(q => q !== o && !q.hid), matched = { w: false, h: false };
+      if (uni) {
+        let best = null, bestDiff = Infinity;
+        for (const q of peers) {
+          const ratioA = w / h, ratioB = q.w / q.h, ratioDiff = Math.abs(ratioA - ratioB) / Math.max(ratioA, ratioB);
+          const diff = Math.max(Math.abs(q.w - w), Math.abs(q.h - h));
+          if (ratioDiff < .025 && diff < tol && diff < bestDiff) { best = q; bestDiff = diff }
+        }
+        if (best) { w = best.w; h = best.h; matched.w = true; matched.h = true }
+      } else {
+        for (const q of peers) {
+          const dw = Math.abs(q.w - w), dh = Math.abs(q.h - h);
+          if (dw < tol && (!matched.w || dw < Math.abs(w - G.o0.w))) { w = q.w; matched.w = true }
+          if (dh < tol && (!matched.h || dh < Math.abs(h - G.o0.h))) { h = q.h; matched.h = true }
+        }
+      }
+      E.dimGuides = { w, h, matched };
       const hx = sx * w / 2, hy = sy * h / 2, ncx = G.fix.x + hx * c - hy * s, ncy = G.fix.y + hx * s + hy * c; o.w = w; o.h = h; o.x = ncx - w / 2; o.y = ncy - h / 2; draw();
     }
   });
@@ -393,7 +462,7 @@
       else if (o.t === 'img' && !o.mid && (G.wasSel || e.pointerType === 'mouse')) pickInto(o);
     }
     else if (G.moved || G.m !== 'move') { const o = G.o; if (G.m === 'res' && o?.t === 'text') o.fs = Math.round(o.fs * 10) / 10; commit(); renderInsp() }
-    E.guides = []; G = null; draw();
+    E.guides = []; E.dimGuides = null; G = null; draw();
   }
   cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
   cv.addEventListener('wheel', e => {
@@ -1090,7 +1159,7 @@
     if (!await A.ask(`Supprimer la slide ${i + 1} ?`, 'Les éléments de cette slide seront supprimés. Cette action peut être annulée avec ↶.', 'Supprimer', 1)) return;
     const w = d.w, removed = d.objs.filter(o => slideOf(o) === i).map(o => o.id), removedSet = new Set(removed);
     d.objs = d.objs.filter(o => !removedSet.has(o.id));
-    for (const o of d.objs) if (slideOf({ ...o, x: o.x + w }) > i) o.x -= w;
+    for (const o of d.objs) if (slideOf(o) > i) o.x -= w;
     d.n--;
     if (removedSet.has(E.sel)) E.sel = null;
     E.ms = (E.ms || []).filter(id => !removedSet.has(id)); E.multi = E.ms.length > 1;
