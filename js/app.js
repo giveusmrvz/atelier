@@ -45,6 +45,22 @@
     finally { starting = null }
   };
 
+  A.syncNow = async () => {
+    const userId = S.user?.id;
+    if (!userId) throw new Error('Connecte-toi pour synchroniser tes projets.');
+    if (!S.online) throw new Error('Connecte-toi à Internet pour synchroniser.');
+    const sent = await Store.flush();
+    if (S.user?.id !== userId) throw new Error('Le compte a changé pendant la synchronisation.');
+    const data = await Store.pullRemote();
+    if (S.user?.id !== userId) throw new Error('Le compte a changé pendant la synchronisation.');
+    S.spaces = data.spaces; S.projects = data.projects; S.media = data.media;
+    if (!S.spaces.find(s => s.id === 'default')) S.spaces.unshift(A.clone(A.DEFSPACE));
+    if (!S.spaces.find(s => s.id === S.space)) S.space = 'default';
+    A.renderHome();
+    const left = await Store.pending(userId);
+    return { left, failed: !!sent?.failed };
+  };
+
   A.signOut = async () => {
     const userId = S.user?.id;
     if (!userId) { A.showAuth('login'); return }
