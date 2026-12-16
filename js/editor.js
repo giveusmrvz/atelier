@@ -447,7 +447,12 @@
       if (E.crop) endCrop();
       else if (G.tapMulti) toggleMulti(G.tapMulti);
       else if (E.multi) { }
-      else if (E.view === 'canvas' && A.isMobile() && sl != null) { setView('slide', true); goSlide(sl) }
+      else if (E.view === 'canvas' && A.isMobile() && sl != null) {
+        const previousZoom = V.z;
+        setView('slide', true); E.cur = sl;
+        const a = area(), fitted = Math.min(a.w / E.doc.w, a.h / E.doc.h) * .94;
+        if (previousZoom < fitted * .85) fit(); else { V.z = previousZoom; goSlide(sl, false) }
+      }
       else if (E.view === 'slide' && sl != null && sl !== E.cur) goSlide(sl);
       else if (G.tap) { select(G.tap.id); if (G.tap.t === 'img' && !G.tap.mid) pickInto(G.tap) }
       else if (sl != null && slideEmpty(sl)) { select(null); E.cur = sl; pickForSlide(sl) }
@@ -551,19 +556,6 @@
     const oldSlide = E.cur; E.cur = s; E.sel = last?.id || null; E.ms = []; E.multi = false; E.crop = false;
     commit(); renderSlides(); renderThumbs(); refreshAll();
     if (E.view === 'slide' && oldSlide !== s) goSlide(s, false);
-  }
-  /* une photo par slide : remplit d'abord les cadres vides, sinon couvre toute la slide */
-  function placeInSlides(ids, s0, skipFull) {
-    const d = E.doc; let s = s0, first = null, last = null;
-    for (const id of ids) {
-      if (skipFull) while (s < d.n && d.objs.some(o => o.t === 'img' && o.mid && slideOf(o) === s)) s++;
-      if (s >= d.n) { if (d.n >= 20) break; d.n = s + 1 }
-      const fr = d.objs.find(o => o.t === 'img' && !o.mid && slideOf(o) === s && !(o.w > d.w * 1.2));
-      if (fr) { fr.mid = id; fr.ox = 0; fr.oy = 0; fr.z = 1; last = fr }
-      else { last = { id: uid(), t: 'img', x: s * d.w, y: 0, w: d.w, h: d.h, r: 0, op: 1, rad: 0, mid: id, z: 1, ox: 0, oy: 0 }; d.objs.splice(firstTextIdx(), 0, last) }
-      if (first == null) first = s; s++;
-    }
-    E.sel = null; commit(); renderSlides(); renderThumbs(); refreshAll(); if (first != null) goSlide(first);
   }
   const firstTextIdx = () => { const i = E.doc.objs.findIndex(o => o.t === 'text'); return i < 0 ? E.doc.objs.length : i };
   function pickForSlide(s) { A.openLibrary(ids => { if (ids.length) placePhotos(ids, s) }) }
