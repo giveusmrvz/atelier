@@ -360,6 +360,7 @@
       const sameSpot = lastHitCycle && lastHitCycle.key === key && now - lastHitCycle.time < 1200 &&
         Math.hypot(lp.x - lastHitCycle.x, lp.y - lastHitCycle.y) <= (e.pointerType === 'touch' ? 34 : 14);
       const selectedTextDoubleTap = sameSpot && E.sel === lastHitCycle.id && E.doc.objs.some(x => x.id === E.sel && x.t === 'text') && now - lastHitCycle.time < 320;
+      if (selectedTextDoubleTap) t = hs.find(x => x.id === E.sel) || t;
       if (e.altKey || (sameSpot && !selectedTextDoubleTap)) {
         const current = hs.findIndex(x => x.id === E.sel);
         const index = e.altKey ? (current + 1 + hs.length) % hs.length :
@@ -381,7 +382,7 @@
     if (t && e.pointerType !== 'mouse' && t.id !== E.sel) { G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tap: t }; return }
     if (t && E.view === 'slide' && slideAt(p) !== E.cur && slideAt(p) != null) { G = { m: 'swipe', lp, pd: p, vx: V.x, vy: V.y, moved: false }; return }
     if (t) {
-      const now = Date.now(), dbl = !cycled && t.id === E.sel && now - lastTap < 320; lastTap = now;
+      const now = Date.now(), dbl = selectedTextDoubleTap || (!cycled && t.id === E.sel && now - lastTap < 320); lastTap = now;
       if (t.id !== E.sel) select(t.id);
       G = { m: 'move', o: t, o0: clone(t), p0: p, lp, moved: false, dbl, wasSel: t.id === E.sel }; return;
     }
