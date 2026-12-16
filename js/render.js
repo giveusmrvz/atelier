@@ -536,7 +536,7 @@
         const slide = Math.floor(i / 9), slot = i % 9, col = slot % 3, row = Math.floor(slot / 3);
         const x = slide * W + margin + col * (cellW + gap), y = margin + row * (cellH + gap);
         const scale = Math.min(cellW / m.w, cellH / m.h), w = m.w * scale, h = m.h * scale;
-        out.push(ph(m, x + (cellW - w) / 2, y + (cellH - h) / 2, w, h, { rad: 1 }));
+        out.push(ph(m, x + (cellW - w) / 2, y + (cellH - h) / 2, w, h, { rad: 0 }));
       });
       s = Math.ceil(ms.length / 9);
     } else if (style === 'pano') {
@@ -550,7 +550,7 @@
       ms.forEach((m, i) => {
         const k = (i + seed) % 4, mg = W * .07;
         if (k === 3 && m.w > m.h) { out.push(ph(m, s * W + mg, H * .2, W * 2 - mg * 2, H * .6, { rad: 2 })); s += 2 }
-        else { out.push(ph(m, s * W + mg, mg, W - mg * 2, H - mg * 2, { rad: 2 })); s += 1 }
+        else { out.push(ph(m, s * W + mg, mg, W - mg * 2, H - mg * 2, { rad: 0 })); s += 1 }
       });
     } else {
       ms.forEach((m, i) => {
