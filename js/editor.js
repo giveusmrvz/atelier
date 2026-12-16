@@ -997,6 +997,7 @@
     const o = selObj(), panel = E.panel === 'layers' ? 'layers' : o ? 'props' : E.panel === 'doc' ? 'doc' : null;
     const show = !!panel && (!A.isMobile() || panel !== 'props' || E.msheet);
     const sc = el.scrollTop, wasOpen = box.classList.contains('open');
+    box.classList.toggle('layers-open', panel === 'layers');
     box.classList.toggle('open', show); if (!show) box.classList.remove('full');
     if (!panel) { el.innerHTML = ''; return }
     requestAnimationFrame(() => { A.segs(el); if (wasOpen && show) el.scrollTop = sc });
@@ -1285,10 +1286,12 @@
   function renderLayers(el) {
     const d = E.doc, list = d.objs.slice().reverse();
     el.innerHTML = `<h3>Calques <span class="acts">${closeBtn}</span></h3>
+      <p class="layers-hint">Maintiens un élément pour le déplacer. Glisse-le vers le haut ou le bas pour changer son ordre.</p>
       <div class="layers" id="lyr">${list.map(o => `<div class="layer ${o.id === E.sel ? 'on' : ''} ${o.hid ? 'hid' : ''}" data-id="${esc(o.id)}"><span class="grip" data-grip aria-label="Déplacer le calque"><svg class="i sm"><use href="#i-grip"/></svg></span><span class="layer-order"><button type="button" data-layer-up aria-label="Monter le calque" title="Monter">↑</button><button type="button" data-layer-down aria-label="Descendre le calque" title="Descendre">↓</button></span><span class="thumb">${o.t === 'img' && o.mid ? `<img alt="" src="${esc(A.mediaById(o.mid)?.thumb || '')}" style="width:100%;height:100%;object-fit:cover">` : o.t === 'text' ? '<svg class="i sm"><use href="#i-text"/></svg>' : `<span style="width:16px;height:16px;border-radius:${o.k === 'ellipse' ? '50%' : '4px'};background:${esc(o.fill || '#ccc')}"></span>`}</span><span class="nm">${esc(nameOf(o))}<small>${typeOf(o)} · slide ${slideOf(o) + 1}</small></span><button class="btn icon ghost" data-lhid aria-label="${o.hid ? 'Afficher' : 'Masquer'}"><svg class="i sm"><use href="#i-${o.hid ? 'eye-off' : 'eye'}"/></svg></button><button class="btn icon ghost" data-llk aria-label="${o.lk ? 'Déverrouiller' : 'Verrouiller'}"><svg class="i sm"><use href="#i-${o.lk ? 'lock' : 'unlock'}"/></svg></button>${o.t === 'img' ? '<button class="btn icon ghost layer-delete" data-ldel aria-label="Supprimer la photo du projet" title="Supprimer"><svg class="i sm"><use href="#i-trash"/></svg></button>' : ''}</div>`).join('') || '<p class="hint">La toile est vide.</p>'}</div>`;
     el.querySelector('[data-a="close"]').onclick = () => { E.panel = E.sel ? 'props' : null; refreshAll() };
     const lyr = el.querySelector('#lyr');
     lyr.onclick = e => {
+      if (Date.now() < suppressLayerClickUntil) return;
       const row = e.target.closest('.layer'); if (!row) return; const o = d.objs.find(x => x.id === row.dataset.id);
       if (e.target.closest('[data-lhid]')) { o.hid = !o.hid; if (o.hid && E.sel === o.id) E.sel = null; commit(); refreshAll(); return }
       if (e.target.closest('[data-llk]')) { o.lk = !o.lk; commit(); refreshAll(); return }
@@ -1302,33 +1305,92 @@
       if (e.target.closest('[data-grip]')) return;
       E.sel = o.id; E.crop = false; if (E.view === 'slide') goSlide(slideOf(o)); refreshAll();
     };
-    let drag = null;
-    const finishDrag = () => {
+    let drag = null, pointerPending = null, touchPending = null, moveFrame = 0, queuedPoint = null, autoFrame = 0;
+    let suppressLayerClickUntil = 0;
+    const visibleRows = () => [...lyr.querySelectorAll('.layer')].filter(row => row !== drag?.row && !row.classList.contains('layer-source-hidden'));
+    function animateShift(before) {
+      for (const row of visibleRows()) {
+        const first = before.get(row), last = row.getBoundingClientRect(); if (!first) continue;
+        const dy = first.top - last.top; if (Math.abs(dy) < 1) continue;
+        row.getAnimations?.().forEach(a => a.cancel());
+        row.animate?.([{ transform: `translate3d(0,${dy}px,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: 145, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      }
+    }
+    function placePlaceholder(y) {
       if (!drag) return;
-      drag.row.classList.remove('drag');
+      const rows = visibleRows(), before = new Map(rows.map(row => [row, row.getBoundingClientRect()]));
+      const next = rows.find(row => { const b = row.getBoundingClientRect(); return y < b.top + b.height / 2 }) || null;
+      let currentNext = drag.placeholder.nextElementSibling;
+      while (currentNext && (!currentNext.classList.contains('layer') || currentNext.classList.contains('layer-source-hidden'))) currentNext = currentNext.nextElementSibling;
+      if (currentNext === next) return;
+      if (next) lyr.insertBefore(drag.placeholder, next); else lyr.appendChild(drag.placeholder);
+      animateShift(before);
+    }
+    function applyDragPoint(x, y) { if (!drag) return; drag.lastY = y; drag.ghost.style.transform = `translate3d(0,${y - drag.startY}px,0)`; placePlaceholder(y) }
+    function queueDragPoint(x, y) { queuedPoint = { x, y }; if (moveFrame) return; moveFrame = requestAnimationFrame(() => { moveFrame = 0; if (queuedPoint) applyDragPoint(queuedPoint.x, queuedPoint.y); queuedPoint = null }) }
+    function autoScroll() {
+      if (!drag) { autoFrame = 0; return }
+      const bounds = el.getBoundingClientRect(), y = drag.lastY, edge = 48; let speed = 0;
+      if (y < bounds.top + edge) speed = -Math.ceil(Math.min(12, (bounds.top + edge - y) / edge * 12));
+      else if (y > bounds.bottom - edge) speed = Math.ceil(Math.min(12, (y - (bounds.bottom - edge)) / edge * 12));
+      if (speed) { el.scrollTop += speed; placePlaceholder(y) }
+      autoFrame = requestAnimationFrame(autoScroll);
+    }
+    function startDrag(row, x, y, kind, pointerId) {
+      if (drag) return;
+      const b = row.getBoundingClientRect(), placeholder = document.createElement('div');
+      placeholder.className = 'layer-placeholder'; placeholder.style.height = b.height + 'px'; lyr.insertBefore(placeholder, row);
+      const ghost = row.cloneNode(true); ghost.classList.add('layer-ghost'); ghost.setAttribute('aria-hidden', 'true');
+      ghost.style.left = b.left + 'px'; ghost.style.top = b.top + 'px'; ghost.style.width = b.width + 'px'; document.body.appendChild(ghost);
+      row.classList.add('layer-source-hidden');
+      drag = { row, placeholder, ghost, kind, pointerId, startY: y, lastY: y };
+      suppressLayerClickUntil = Date.now() + 700; A.buzz?.(12);
+      if (kind === 'pointer') { try { lyr.setPointerCapture(pointerId) } catch (_) {} }
+      if (!autoFrame) autoFrame = requestAnimationFrame(autoScroll);
+    }
+    function finishDrag() {
+      if (!drag) return; const active = drag; drag = null;
+      if (autoFrame) cancelAnimationFrame(autoFrame); autoFrame = 0;
+      if (moveFrame) cancelAnimationFrame(moveFrame); moveFrame = 0; queuedPoint = null;
+      lyr.insertBefore(active.row, active.placeholder); active.placeholder.remove(); active.ghost.remove();
+      active.row.classList.remove('layer-source-hidden', 'drag');
       const ids = [...lyr.querySelectorAll('.layer')].map(r => r.dataset.id).reverse();
-      const byId = new Map(d.objs.map(o => [o.id, o]));
-      const reordered = ids.map(id => byId.get(id)).filter(Boolean);
-      if (reordered.length === d.objs.length) { d.objs = reordered; commit(); draw() }
-      drag = null;
+      const byId = new Map(d.objs.map(o => [o.id, o])), reordered = ids.map(id => byId.get(id)).filter(Boolean);
+      const changed = reordered.length === d.objs.length && reordered.some((o, i) => o.id !== d.objs[i].id);
+      if (changed) { d.objs = reordered; commit(); draw() }
+      suppressLayerClickUntil = Date.now() + 500;
+    }
+    lyr.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch' || e.button !== 0 || e.target.closest('button')) return;
+      const row = e.target.closest('.layer'); if (!row) return;
+      pointerPending = { row, pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    lyr.addEventListener('pointermove', e => {
+      if (drag?.kind === 'pointer' && drag.pointerId === e.pointerId) { e.preventDefault(); queueDragPoint(e.clientX, e.clientY); return }
+      if (!pointerPending || pointerPending.pointerId !== e.pointerId || Math.hypot(e.clientX - pointerPending.x, e.clientY - pointerPending.y) < 5) return;
+      const p = pointerPending; pointerPending = null; startDrag(p.row, p.x, p.y, 'pointer', p.pointerId); queueDragPoint(e.clientX, e.clientY); e.preventDefault();
+    }, { passive: false });
+    lyr.addEventListener('pointerup', e => { if (drag?.kind === 'pointer' && drag.pointerId === e.pointerId) finishDrag(); if (pointerPending?.pointerId === e.pointerId) pointerPending = null });
+    lyr.addEventListener('pointercancel', e => { if (drag?.kind === 'pointer' && drag.pointerId === e.pointerId) finishDrag(); if (pointerPending?.pointerId === e.pointerId) pointerPending = null });
+    const touchFor = (list, id) => [...list].find(t => t.identifier === id);
+    const clearTouchPending = () => { if (touchPending?.timer) clearTimeout(touchPending.timer); touchPending = null };
+    const onTouchMove = e => {
+      const t = drag?.kind === 'touch' ? touchFor(e.touches, drag.pointerId) : touchPending ? touchFor(e.touches, touchPending.pointerId) : null; if (!t) return;
+      if (drag?.kind === 'touch') { e.preventDefault(); queueDragPoint(t.clientX, t.clientY); return }
+      if (touchPending && Math.hypot(t.clientX - touchPending.x, t.clientY - touchPending.y) > 9) clearTouchPending();
     };
-    lyr.onpointerdown = e => {
-      const grip = e.target.closest('[data-grip]'); if (!grip) return;
-      const row = grip.closest('.layer'); if (!row) return;
-      e.preventDefault(); e.stopPropagation();
-      drag = { id: row.dataset.id, row, pointerId: e.pointerId };
-      row.classList.add('drag');
-      try { grip.setPointerCapture(e.pointerId) } catch (_) {}
+    const onTouchEnd = e => {
+      const ended = drag?.kind === 'touch' ? touchFor(e.changedTouches, drag.pointerId) : touchPending ? touchFor(e.changedTouches, touchPending.pointerId) : null; if (!ended) return;
+      if (drag?.kind === 'touch') finishDrag(); else clearTouchPending();
+      document.removeEventListener('touchmove', onTouchMove); document.removeEventListener('touchend', onTouchEnd); document.removeEventListener('touchcancel', onTouchEnd);
     };
-    lyr.onpointermove = e => {
-      if (!drag || e.pointerId !== drag.pointerId) return;
-      e.preventDefault();
-      const rows = [...lyr.querySelectorAll('.layer')].filter(row => row !== drag.row);
-      const over = rows.find(row => { const b = row.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom });
-      if (over) { const b = over.getBoundingClientRect(); lyr.insertBefore(drag.row, e.clientY < b.top + b.height / 2 ? over : over.nextSibling) }
-    };
-    lyr.onpointerup = e => { if (!drag || e.pointerId !== drag.pointerId) return; finishDrag() };
-    lyr.onpointercancel = finishDrag;
+    lyr.addEventListener('touchstart', e => {
+      if (!A.isMobile() || e.touches.length !== 1 || e.target.closest('button')) return;
+      const row = e.target.closest('.layer'); if (!row) return; const t = e.touches[0]; clearTouchPending();
+      touchPending = { row, pointerId: t.identifier, x: t.clientX, y: t.clientY, timer: null }; const pending = touchPending;
+      pending.timer = setTimeout(() => { if (touchPending !== pending) return; touchPending = null; startDrag(row, pending.x, pending.y, 'touch', pending.pointerId) }, 300);
+      document.addEventListener('touchmove', onTouchMove, { passive: false }); document.addEventListener('touchend', onTouchEnd); document.addEventListener('touchcancel', onTouchEnd);
+    }, { passive: true });
   }
 
   /* ---------- barre des slides ---------- */
