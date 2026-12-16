@@ -2,7 +2,14 @@
 (function (A) {
   'use strict';
   const { $, S, Store } = A;
-  let started = false;
+  let started = false, starting = null;
+
+  function clearAccountData() {
+    S.user = null; S.spaces = [A.clone(A.DEFSPACE)]; S.projects = []; S.media = [];
+    if (A.E) { A.E.doc = null; A.E.sel = null; A.E.ms = []; A.E.panel = null; A.E.crop = false }
+    $('#home').hidden = true; $('#ed').hidden = true;
+    location.hash = '';
+  }
 
   async function loadData() {
     const merge = by => {
@@ -13,20 +20,44 @@
     merge(await Store.loadLocal());
     if (S.online) {
       try { merge(await Store.pullRemote()) }
-      catch (e) { console.warn(e); A.toast('Synchronisation impossible pour le moment : tu travailles sur la copie de cet appareil.', 4000) }
+      catch (e) { console.warn(e); A.toast('Synchronisation impossible pour le moment : copie conservée sur cet appareil.', 4000) }
     }
   }
 
   A.start = async () => {
-    const { data: { session } } = await A.sb.auth.getSession();
-    if (!session) { A.showAuth('login'); return }
-    if (started && S.user?.id === session.user.id) return;
-    started = true; S.user = session.user;
-    $('#auth').hidden = true;
-    await loadData();
-    $('#boot')?.remove();
-    route();
-    Store.flush();
+    if (starting) return starting;
+    starting = (async () => {
+      const { data: { session }, error } = await A.sb.auth.getSession();
+      if (error) throw error;
+      if (!session) { started = false; A.showAuth('login'); return }
+      if (started && S.user?.id === session.user.id) return;
+      if (S.user && S.user.id !== session.user.id) clearAccountData();
+      S.user = session.user;
+      $('#auth').hidden = true;
+      await loadData();
+      started = true;
+      $('#boot')?.remove();
+      route();
+      const sync = await Store.flush();
+      if (sync?.left) A.toast(`${sync.left} élément(s) en attente de synchronisation.`, 4000);
+    })();
+    try { return await starting }
+    finally { starting = null }
+  };
+
+  A.signOut = async () => {
+    const userId = S.user?.id;
+    if (!userId) { A.showAuth('login'); return }
+    if (S.online) await Store.flush();
+    const left = await Store.pending(userId);
+    if (left && !await A.ask(
+      'Se déconnecter maintenant ?',
+      `${left} modification(s) ne sont pas encore dans le cloud. Elles resteront conservées sur cet appareil, mais ne seront pas visibles sur les autres appareils tant que tu ne te reconnecteras pas ici avec ce compte et que la synchronisation ne sera pas terminée.`,
+      'Se déconnecter', 1
+    )) return;
+    const { error } = await A.sb.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+    location.hash = '';
   };
 
   let firstRoute = true;
@@ -41,7 +72,6 @@
     if (anim && !h) { }
   }
   addEventListener('hashchange', route);
-  
 
   A.on('sync', ({ left, failed }) => {
     if (failed && left) console.info('Envoi en attente :', left);
@@ -49,8 +79,11 @@
 
   A.sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') { A.showAuth('reset'); return }
-    if (ev === 'SIGNED_IN' && !started) setTimeout(A.start, 0);
-    if (ev === 'SIGNED_OUT') { started = false; S.user = null }
+    if (ev === 'SIGNED_IN' && (!started || S.user?.id !== session?.user?.id)) setTimeout(() => A.start().catch(e => A.showAuth('login', e.message || 'Connexion impossible.', true)), 0);
+    if (ev === 'SIGNED_OUT') {
+      started = false; clearAccountData();
+      A.showAuth('login', 'Tu es déconnecté.');
+    }
   });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
