@@ -45,7 +45,8 @@
         : rows.join('') || '<div class="px-state" style="width:100%;padding:36px 16px;text-align:center">Saisis un mot-clé pour commencer.</div>';
       const el = A.modal(`<div class="mhead"><h2>Explorer Pixabay</h2><button class="btn icon ghost" id="pxClose" aria-label="Fermer">×</button></div>
         <form class="px-tools" id="pxForm">
-          <input id="pxQuery" type="search" maxlength="100" placeholder="Rechercher une image…" value="${esc(q)}" aria-label="Mots-clés">
+          <input id="pxQuery" type="search" maxlength="100" list="pxSuggestions" placeholder="Rechercher une image…" value="${esc(q)}" aria-label="Mots-clés" autocomplete="off">
+          <datalist id="pxSuggestions"><option value="portrait editorial"></option><option value="architecture minimaliste"></option><option value="paysage naturel"></option><option value="street photography"></option><option value="interior design"></option><option value="texture papier"></option><option value="abstract background"></option><option value="fashion editorial"></option><option value="food photography"></option><option value="fleurs en gros plan"></option><option value="urban architecture"></option><option value="minimal product photography"></option><option value="sunset landscape"></option><option value="black and white portrait"></option><option value="vintage film photography"></option><option value="typography poster"></option></datalist>
           <select id="pxType" aria-label="Type d’image">
             <option value="all" ${type === 'all' ? 'selected' : ''}>Tous les types</option>
             <option value="photo" ${type === 'photo' ? 'selected' : ''}>Photos</option>
