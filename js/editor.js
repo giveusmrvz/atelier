@@ -316,7 +316,7 @@
     const overlaps = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1) > -th;
     for (let i = 0; i < peers.length; i++) for (let j = i + 1; j < peers.length; j++) {
       const a = aabb(peers[i]), b = aabb(peers[j]);
-      if (overlaps(a.t, a.b, b.t, b.b) && overlaps(bx.t, bx.b, a.t, a.b)) {
+      if (overlaps(a.t, a.b, b.t, b.b) && overlaps(bx.t, bx.b, a.t, a.b) && overlaps(bx.t, bx.b, b.t, b.b)) {
         const [left, right] = a.l <= b.l ? [a, b] : [b, a], space = right.l - left.r, free = space - (bx.r - bx.l);
         if (free >= 0) {
           const half = free / 2, target = left.r + half;
@@ -328,7 +328,7 @@
           takeX(after - bx.l, after, { gapX: { a: right.r, b: after, c: left.r, d: right.l, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
         }
       }
-      if (overlaps(a.l, a.r, b.l, b.r) && overlaps(bx.l, bx.r, a.l, a.r)) {
+      if (overlaps(a.l, a.r, b.l, b.r) && overlaps(bx.l, bx.r, a.l, a.r) && overlaps(bx.l, bx.r, b.l, b.r)) {
         const [top, bottom] = a.t <= b.t ? [a, b] : [b, a], space = bottom.t - top.b, free = space - (bx.b - bx.t);
         if (free >= 0) {
           const half = free / 2, target = top.b + half;
