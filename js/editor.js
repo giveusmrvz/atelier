@@ -555,47 +555,103 @@
     const d = E.doc, oldSlide = E.cur, s = clamp(targetSlide, 0, d.n - 1);
     const media = [...new Set(ids)].map(A.mediaById).filter(m => m && m.w > 0 && m.h > 0);
     if (!media.length) return;
+
+    // Remplir d'abord les cadres photo vides de la slide ciblée.
     const frames = d.objs.filter(o => o.t === 'img' && !o.mid && slideOf(o) === s);
-    const selectedFrame = selObj();
-    if (selectedFrame?.t === 'img' && !selectedFrame.mid && slideOf(selectedFrame) === s && !frames.includes(selectedFrame)) frames.unshift(selectedFrame);
+    const selected = selObj();
+    if (selected?.t === 'img' && !selected.mid && slideOf(selected) === s && !frames.includes(selected)) frames.unshift(selected);
     let remaining = media.slice(), last = null;
-    if (frames.length) {
-      const count = Math.min(frames.length, remaining.length);
-      for (let i = 0; i < count; i++) {
-        const frame = frames[i], m = remaining[i];
-        frame.mid = m.id; frame.ox = 0; frame.oy = 0; frame.z = 1; frame.rad = 0; last = frame;
-      }
-      remaining = remaining.slice(count);
+    const filled = Math.min(frames.length, remaining.length);
+    for (let i = 0; i < filled; i++) {
+      const frame = frames[i], m = remaining[i];
+      frame.mid = m.id; frame.ox = 0; frame.oy = 0; frame.z = 1; frame.rad = 0;
+      last = frame;
     }
-    const existing = d.objs.filter(o => o.t === 'img' && o.mid && slideOf(o) === s);
-    const total = existing.length + remaining.length;
-    const cols = total === 1 ? 1 : Math.min(5, Math.max(2, Math.ceil(Math.sqrt(total))));
-    const rows = Math.ceil(total / cols);
-    const margin = Math.min(d.w, d.h) * (total === 1 ? .08 : .045), gap = Math.min(d.w, d.h) * .018;
-    const cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols;
-    const cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
-    const occupied = existing.map(aabb);
-    const slots = [];
-    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
-      const x = s * d.w + margin + col * (cellW + gap), y = margin + row * (cellH + gap);
-      const rect = { l: x, r: x + cellW, t: y, b: y + cellH };
-      const blocked = occupied.some(b => Math.min(b.r, rect.r) - Math.max(b.l, rect.l) > cellW * .25 && Math.min(b.b, rect.b) - Math.max(b.t, rect.t) > cellH * .25);
-      if (!blocked) slots.push({ x, y, w: cellW, h: cellH });
-    }
-    const newPhotos = [];
-    remaining.forEach((m, i) => {
-      let cell = slots.shift();
-      if (!cell) {
-        const idx = existing.length + i, scale = .34, w = d.w * scale, h = Math.min(d.h * .34, w * m.h / m.w);
-        const offsets = [[.57, .08], [.08, .08], [.57, .57], [.08, .57], [.32, .32]];
-        const pos = offsets[idx % offsets.length];
-        cell = { x: s * d.w + d.w * pos[0], y: d.h * pos[1], w, h };
+    remaining = remaining.slice(filled);
+
+    const makePhoto = (m, cell) => {
+      const scale = Math.min(cell.w / m.w, cell.h / m.h);
+      const w = m.w * scale, h = m.h * scale;
+      return {
+        id: uid(), t: 'img',
+        x: cell.x + (cell.w - w) / 2, y: cell.y + (cell.h - h) / 2,
+        w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0
+      };
+    };
+
+    let existing = d.objs.filter(o => o.t === 'img' && o.mid && slideOf(o) === s);
+    const reflowAllPhotos = incoming => {
+      const entries = [
+        ...existing.map(o => ({ o, m: A.mediaById(o.mid) })),
+        ...incoming.map(m => ({ o: null, m }))
+      ].filter(x => x.m && x.m.w > 0 && x.m.h > 0);
+      if (!entries.length) return;
+      const count = entries.length;
+      const cols = Math.max(2, Math.ceil(Math.sqrt(count * d.w / d.h)));
+      const rows = Math.ceil(count / cols);
+      const margin = Math.min(d.w, d.h) * .045, gap = Math.min(d.w, d.h) * .018;
+      const cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols;
+      const cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
+      const created = [];
+      entries.forEach((entry, i) => {
+        const col = i % cols, row = Math.floor(i / cols);
+        const cell = {
+          x: s * d.w + margin + col * (cellW + gap),
+          y: margin + row * (cellH + gap), w: cellW, h: cellH
+        };
+        if (entry.o) {
+          const scale = Math.min(cell.w / entry.m.w, cell.h / entry.m.h);
+          const w = entry.m.w * scale, h = entry.m.h * scale;
+          entry.o.x = cell.x + (cell.w - w) / 2;
+          entry.o.y = cell.y + (cell.h - h) / 2;
+          entry.o.w = w; entry.o.h = h;
+          entry.o.z = 1; entry.o.ox = 0; entry.o.oy = 0;
+        } else {
+          const photo = makePhoto(entry.m, cell);
+          created.push(photo); last = photo;
+        }
+      });
+      if (created.length) d.objs.splice(firstTextIdx(), 0, ...created);
+    };
+
+    if (remaining.length > 1 && existing.length) {
+      // Un import multiple sur une slide devient une vraie composition en grille,
+      // plutôt qu'une pile de photos au même emplacement.
+      reflowAllPhotos(remaining);
+    } else if (remaining.length) {
+      const total = existing.length + remaining.length;
+      const cols = total === 1 ? 1 : Math.max(2, Math.ceil(Math.sqrt(total * d.w / d.h)));
+      const rows = Math.ceil(total / cols);
+      const margin = Math.min(d.w, d.h) * (total === 1 ? .08 : .045);
+      const gap = Math.min(d.w, d.h) * .018;
+      const cellW = (d.w - margin * 2 - gap * (cols - 1)) / cols;
+      const cellH = (d.h - margin * 2 - gap * (rows - 1)) / rows;
+      const occupied = existing.map(aabb);
+      const free = [];
+      for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+        const cell = {
+          x: s * d.w + margin + col * (cellW + gap),
+          y: margin + row * (cellH + gap), w: cellW, h: cellH
+        };
+        const box = { l: cell.x, r: cell.x + cell.w, t: cell.y, b: cell.y + cell.h };
+        const blocked = occupied.some(q =>
+          Math.min(q.r, box.r) > Math.max(q.l, box.l) + cellW * .12 &&
+          Math.min(q.b, box.b) > Math.max(q.t, box.t) + cellH * .12
+        );
+        if (!blocked) free.push(cell);
       }
-      const scale = Math.min(cell.w / m.w, cell.h / m.h), w = m.w * scale, h = m.h * scale;
-      last = { id: uid(), t: 'img', x: cell.x + (cell.w - w) / 2, y: cell.y + (cell.h - h) / 2, w, h, r: 0, op: 1, rad: 0, mid: m.id, z: 1, ox: 0, oy: 0 };
-      newPhotos.push(last);
-    });
-    if (newPhotos.length) d.objs.splice(firstTextIdx(), 0, ...newPhotos);
+      if (free.length >= remaining.length) {
+        remaining.forEach((m, i) => {
+          last = makePhoto(m, free[i]);
+          d.objs.splice(firstTextIdx(), 0, last);
+        });
+      } else {
+        // Si la slide est déjà pleine, redistribuer les photos ensemble pour
+        // garantir des emplacements distincts sur cette même slide.
+        reflowAllPhotos(remaining);
+      }
+    }
+
     E.cur = s; E.sel = last?.id || null; E.ms = []; E.multi = false; E.crop = false;
     commit(); renderSlides(); renderThumbs(); refreshAll();
     if (E.view === 'slide' && oldSlide !== s) goSlide(s, false);
