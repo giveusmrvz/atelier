@@ -541,7 +541,7 @@
     add(o);
   }
   function placePhotos(ids, targetSlide = visSlide()) {
-    const d = E.doc, s = clamp(targetSlide, 0, d.n - 1);
+    const d = E.doc, oldSlide = E.cur, s = clamp(targetSlide, 0, d.n - 1);
     const media = [...new Set(ids)].map(A.mediaById).filter(m => m && m.w > 0 && m.h > 0);
     if (!media.length) return;
     const frames = d.objs.filter(o => o.t === 'img' && !o.mid && slideOf(o) === s);
@@ -587,6 +587,7 @@
     if (newPhotos.length) d.objs.splice(firstTextIdx(), 0, ...newPhotos);
     E.cur = s; E.sel = last?.id || null; E.ms = []; E.multi = false; E.crop = false;
     commit(); renderSlides(); renderThumbs(); refreshAll();
+    if (E.view === 'slide' && oldSlide !== s) goSlide(s, false);
   }
   const firstTextIdx = () => { const i = E.doc.objs.findIndex(o => o.t === 'text'); return i < 0 ? E.doc.objs.length : i };
   function pickForSlide(s) { A.openLibrary(ids => { if (ids.length) placePhotos(ids, s) }) }
