@@ -581,7 +581,6 @@
 
     // Remplir d'abord les cadres photo vides de la slide ciblée.
     const frames = d.objs.filter(o => o.t === 'img' && !o.mid && slideOf(o) === s);
-    const selected = selObj();
     if (selected?.t === 'img' && !selected.mid && slideOf(selected) === s && !frames.includes(selected)) frames.unshift(selected);
     let remaining = media.slice(), last = null;
     const filled = Math.min(frames.length, remaining.length);
