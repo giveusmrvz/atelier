@@ -92,7 +92,8 @@
           await A.saveNow?.();
           if (A.E.dirty) throw new Error('Le projet ouvert n’a pas pu être enregistré.');
         }
-        const before = [collectionStamp(S.spaces),collectionStamp(S.projects),collectionStamp(S.media)].join('||');
+        const mediaBefore = collectionStamp(S.media);
+        const before = [collectionStamp(S.spaces),collectionStamp(S.projects),mediaBefore].join('||');
         const sent = await Store.flush();
         if (S.user?.id !== userId) throw new Error('Le compte a changé pendant la synchronisation.');
         const data = await Store.pullRemote();
@@ -100,7 +101,9 @@
         S.spaces = data.spaces; S.projects = data.projects; S.media = data.media;
         if (!S.spaces.find(s => s.id === 'default')) S.spaces.unshift(A.clone(A.DEFSPACE));
         if (!S.spaces.find(s => s.id === S.space)) S.space = 'default';
+        const mediaChanged = mediaBefore !== collectionStamp(S.media);
         const after = [collectionStamp(S.spaces),collectionStamp(S.projects),collectionStamp(S.media)].join('||');
+        if (mediaChanged && A.E?.doc) { A.draw?.(); A.renderSlides?.() }
         let applied = false;
         const openId = A.E?.doc?.id;
         if (openId && !A.E.dirty && !A.E.saving) {
