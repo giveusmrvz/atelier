@@ -516,7 +516,7 @@
       return;
     }
     const bg = bgFrame(), bgSlide = slideAt(p);
-    if (bgSlide != null) {
+    if (bgSlide != null && (bg || !slideEmpty(bgSlide))) {
       E.cur = bgSlide; E.sel = null; E.ms = []; E.multi = false; E.bgSelected = true; E.panel = 'doc';
       if (bg) G = { m:'bgmove', o:bgFrame(), bg0:{...E.doc.bg}, p0:p, lp, moved:false };
       else G = { m:'bgselect', lp, p0:p, vx:V.x, vy:V.y, moved:false };
