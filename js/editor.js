@@ -197,7 +197,7 @@
     const R = 14 / V.z, slide = E.view === 'slide';
     const viewport = { l:(-V.x)/V.z-28, t:(-V.y)/V.z-28, r:(cv.clientWidth-V.x)/V.z+28, b:(cv.clientHeight-V.y)/V.z+28 };
     const paintOpt = { viewport };
-    if (slide) { c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg, paintOpt); c.restore() }
+    if (slide) { const ghostOpt = A.isClassic(d) ? { viewport, excludeSlide:E.cur } : { viewport, excludeSlide:E.cur }; c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg, ghostOpt); c.restore() }
     const fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
     c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 50 * DPR; c.shadowOffsetY = 14 * DPR; c.fillStyle = d.bg.type === 'none' ? checker(c) : '#1A1816'; A.rr(c, fx0, 0, fw, d.h, R); c.fill(); c.restore();
     c.save(); A.rr(c, fx0, 0, fw, d.h, R); c.clip(); A.paintDoc(c, d, A.prevImg); c.restore();
