@@ -153,6 +153,12 @@
     const classic = A.isClassic(d), x = classic ? E.cur * d.w : 0;
     return { id:'__atelier_background__', _bg:true, t:'img', x, y:0, w:classic ? d.w : d.w*d.n, h:d.h, r:b.r||0, z:b.z||1, ox:b.ox||0, oy:b.oy||0, mid:b.mid, fx:!!b.fx, fy:!!b.fy };
   }
+  function zoomFocusIn(o) {
+    const center = { x:o.x + o.w/2, y:o.y + o.h/2 };
+    const p = lastZoomPoint ? toDoc(lastZoomPoint.x, lastZoomPoint.y) : center;
+    const local = imageLocalPoint(o, p);
+    return Math.abs(local.x) <= o.w/2 && Math.abs(local.y) <= o.h/2 ? p : center;
+  }
   function imageLocalPoint(o, point, rotation = o.r || 0) {
     const dx = point.x - (o.x + o.w / 2), dy = point.y - (o.y + o.h / 2), a = rotation * Math.PI / 180;
     let x = dx * Math.cos(a) + dy * Math.sin(a), y = -dx * Math.sin(a) + dy * Math.cos(a);
@@ -1187,7 +1193,17 @@
     $$('[data-fc]').forEach(c => c.getContext('2d').drawImage(A.applyAdj(base, { f: c.dataset.fc }), 0, 0));
   }
   function setProp(k, v) {
-    const d = E.doc; if (k.startsWith('bg.')) { d.bg[k.slice(3)] = v; return } if (k === 'doc.grain') { d.grain = v; return } if (k === 'docGrid') { E.grid = v; draw(); return }
+    const d = E.doc;
+    if (k === 'bg.z' && d.bg.type === 'img' && d.bg.mid) {
+      const o = bgFrame(), im = A.prevImg(d.bg.mid);
+      if (o && im) { const p = zoomFocusIn(o); setImageZoomAt(o, im, p, p, v, { ...d.bg }); return }
+    }
+    if (k.startsWith('bg.')) { d.bg[k.slice(3)] = v; return }
+    if (k === 'z') {
+      const image = selObj(), im = image?.t === 'img' && image.mid ? A.prevImg(image.mid) : null;
+      if (image && im) { const p = zoomFocusIn(image); setImageZoomAt(image, im, p, p, v, { z:image.z||1, ox:image.ox||0, oy:image.oy||0, r:image.r||0 }); return }
+    }
+    if (k === 'doc.grain') { d.grain = v; return } if (k === 'docGrid') { E.grid = v; draw(); return }
     const o = selObj(); if (!o) return;
     if (k.startsWith('adj.')) { o.adj = { ...(o.adj || {}), [k.slice(4)]: v }; return }
     if (k === 'hlOn') { o.hl = v ? (o.hl || '#A68BFF') : ''; return }
