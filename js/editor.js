@@ -222,7 +222,7 @@
       const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
       const mx = d.w * (portrait ? .07 : square ? .06 : .05);
       const mt = d.h * (portrait ? .12 : square ? .06 : .07);
-      const mb = d.h * (portrait ? .12 : square ? .06 : .07);
+      const mb = d.h * (portrait ? .19 : square ? .06 : .07);
       c.save();
       c.strokeStyle = 'rgba(255,255,255,.38)';
       c.lineWidth = 1;
@@ -307,7 +307,7 @@
   function snapMove(o, ignore = null) {
     const d = E.doc, th = 18 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
     const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
-    const mx = d.w * (portrait ? .07 : square ? .06 : .05), my = d.h * (portrait ? .12 : square ? .06 : .07), mb = my;
+    const mx = d.w * (portrait ? .07 : square ? .06 : .05), my = d.h * (portrait ? .12 : square ? .06 : .07), mb = d.h * (portrait ? .19 : square ? .06 : .07);
     const X = [si * d.w, si * d.w + mx, si * d.w + d.w / 2, (si + 1) * d.w - mx, (si + 1) * d.w], Y = [0, my, d.h / 2, d.h - mb, d.h];
     const peers = d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid && slideOf(q) === si);
     E.guides = [];
