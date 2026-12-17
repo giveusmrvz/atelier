@@ -205,7 +205,7 @@
     if (o._bg) Object.assign(E.doc.bg, { z:target.z, ox, oy });
     else Object.assign(o, { z:target.z, ox, oy });
   }
-  let raf = 0, dragRenderCache = null;
+  let raf = 0, dragRenderCache = null, dragRenderSurface = null;
   function draw() { if (!E.doc || raf) return; raf = requestAnimationFrame(() => { raf = 0; paint() }) }
   A.draw = draw;
   function paintArtBase(c, d, viewport, excludeIds = null, moving = false) {
@@ -254,8 +254,10 @@
         dragRenderCache.x === V.x && dragRenderCache.y === V.y && dragRenderCache.z === V.z &&
         dragRenderCache.slide === E.cur && dragRenderCache.doc === d;
       if (!valid) {
-        const surface = document.createElement('canvas');
-        surface.width = cv.width; surface.height = cv.height;
+        if (!dragRenderSurface) dragRenderSurface = document.createElement('canvas');
+        const surface = dragRenderSurface;
+        if (surface.width !== cv.width) surface.width = cv.width;
+        if (surface.height !== cv.height) surface.height = cv.height;
         const sc = surface.getContext('2d');
         sc.setTransform(1,0,0,1,0,0); sc.clearRect(0,0,surface.width,surface.height);
         paintArtBase(sc,d,viewport,movingIds,true);
@@ -645,7 +647,7 @@
       if (!G.moved) return;
       const pending = G, dx = lp.x - pending.lp.x, dy = lp.y - pending.lp.y;
       // A horizontal gesture on a mobile slide is navigation, never background selection.
-      if (A.isMobile() && E.view === 'slide' && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      if (A.isMobile() && E.view === 'slide' && !pending.wasSelected && Math.abs(dx) > Math.abs(dy) * 1.15) {
         G = { m:'swipe', lp:pending.lp, pd:pending.p0, vx:pending.vx, vy:pending.vy, moved:true };
         V.x = pending.vx + dx; draw(); return;
       }
