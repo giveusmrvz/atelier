@@ -149,6 +149,7 @@
   let anim = 0;
   function goSlide(i, smooth = true) {
     lastPinchFocus = null;
+    if (anim) { cancelAnimationFrame(anim); anim = 0 }
     const d = E.doc; i = clamp(i, 0, d.n - 1); E.cur = i; renderSlides();
     if (E.view !== 'slide') { const a = area(); V.x = a.x + a.w / 2 - (i + .5) * d.w * V.z; draw(); return }
     const a = area(), tz = V.z > 0 ? V.z : Math.min(a.w / d.w, a.h / d.h) * .94;
@@ -160,7 +161,7 @@
       V.x = x0 + (tx - x0) * e; V.y = y0 + (ty - y0) * e; V.z = tz;
       if (raf) { cancelAnimationFrame(raf); raf = 0 }
       paint();
-      if (k < 1) anim = requestAnimationFrame(step);
+      if (k < 1) anim = requestAnimationFrame(step); else anim = 0;
     };
     anim = requestAnimationFrame(step);
   }
@@ -236,7 +237,7 @@
     const d = E.doc, c = cx, TW = d.w * d.n;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
     const k = DPR * V.z; c.setTransform(k, 0, 0, k, DPR * V.x, DPR * V.y); A.setRK(k);
-    const moving = G && ['move','mmove','res','w','rot','crop','bgmove','bgzoom','bgrot','bgselect','pan','swipe','pinch','nativeTouchPinch','pinchobj','pinchcrop','pinchbg'].includes(G.m);
+    const moving = !!anim || (G && ['move','mmove','res','w','rot','crop','bgmove','bgzoom','bgrot','bgselect','pan','swipe','pinch','nativeTouchPinch','pinchobj','pinchcrop','pinchbg'].includes(G.m));
     c.imageSmoothingQuality = moving ? 'medium' : 'high';
     const R = 14 / V.z, slide = E.view === 'slide';
     const viewport = { l:(-V.x)/V.z-28, t:(-V.y)/V.z-28, r:(cv.clientWidth-V.x)/V.z+28, b:(cv.clientHeight-V.y)/V.z+28 };
@@ -810,7 +811,7 @@
   const touchPoint = t => local({ clientX:t.clientX, clientY:t.clientY });
   const startTouchPinch = e => {
     if (!E.doc || e.touches.length !== 2) return;
-    e.preventDefault();
+    e.preventDefault(); clearTimeout(lpTimer);
     const a = touchPoint(e.touches[0]), b = touchPoint(e.touches[1]);
     const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }, distance = Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
     const o = selObj(), crop = !!(E.crop && o?.t === 'img' && o.mid);
@@ -840,6 +841,7 @@
   };
   const endTouchPinch = e => {
     if (!touchPinch || (e.type !== 'touchcancel' && e.touches.length >= 2)) return;
+    clearTimeout(lpTimer);
     const wasCrop = touchPinch.crop;
     touchPinch = null; PT.clear(); G = null; E.guides = []; E.dimGuides = null;
     if (wasCrop) { commit(); renderInsp() }
