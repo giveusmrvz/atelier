@@ -395,6 +395,11 @@
     if (dy != null) { o.y += dy; E.guides.push({ y: gy }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
+  let lastZoomPoint = null;
+  // The zoom buttons use the last point the user indicated on the canvas, not its center.
+  cv.addEventListener('pointermove', e => { lastZoomPoint = local(e) }, { passive: true });
+  cv.addEventListener('pointerdown', e => { lastZoomPoint = local(e) }, { passive: true });
+  const zoomAnchor = () => lastZoomPoint || { x:cv.clientWidth/2, y:cv.clientHeight/2 };
   let lastTap = 0, lastHitCycle = null;
   let lpTimer;
   cv.addEventListener('pointerdown', e => {
@@ -1510,8 +1515,8 @@
     const sameCount = bar.querySelectorAll('.sthumb').length === d.n;
     if (!sameCount) {
       bar.innerHTML = `<div class="strip">${Array.from({ length: d.n }, (_, i) => `<button class="sthumb" data-s="${i}" aria-label="Slide ${i + 1}"><canvas></canvas><span>${i + 1}</span></button>`).join('')}</div><button class="sadd" data-sa="add" aria-label="Ajouter une slide" ${d.n >= 20 ? 'disabled' : ''}>+</button><span class="vsep hide-sm"></span><div class="zoom"><button class="btn icon ghost sm" id="zOut" aria-label="Dézoomer">−</button><span id="zLbl"></span><button class="btn icon ghost sm" id="zIn" aria-label="Zoomer">+</button><button class="btn ghost sm" id="zFit">Ajuster</button><button class="btn ghost sm" id="zDel" title="Supprimer la slide actuelle" ${d.n <= 1 ? 'disabled' : ''}>Supprimer</button></div>`;
-      $('#zIn').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, 1.25);
-      $('#zOut').onclick = () => zoomAt(cv.clientWidth / 2, cv.clientHeight / 2, .8);
+      $('#zIn').onclick = () => { const p = zoomAnchor(); zoomAt(p.x, p.y, 1.25) };
+      $('#zOut').onclick = () => { const p = zoomAnchor(); zoomAt(p.x, p.y, .8) };
       $('#zFit').onclick = () => fit(true);
       $('#zDel').onclick = () => delSlide(E.cur);
       renderThumbs(); updZoom();
