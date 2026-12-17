@@ -328,7 +328,6 @@
         if (opt && opt.excludeSlide != null) { const left = opt.excludeSlide * d.w, right = left + d.w, b = { l:o.x, r:o.x+o.w }; if (!(o.r || 0) && b.l >= left && b.r <= right) continue }
         A.paintObj(c, o, get, opt);
       }
-      if (bg) paintGrain(c, d, 0, d.w * d.n);
       return;
     }
     const only = opt && opt.slide != null ? opt.slide : null;
@@ -340,7 +339,6 @@
       c.save(); c.beginPath(); c.rect(sx, 0, d.w, d.h); c.clip();
       if (bg) A.paintBg(c, d, sx, d.w, get);
       for (const o of d.objs) if (!opt?.excludeIds?.has(o.id) && A.slideOf(d, o) === i && visible(o)) A.paintObj(c, o, get, opt);
-      if (bg) paintGrain(c, d, sx, d.w);
       c.restore();
     }
   };
