@@ -2,7 +2,7 @@
 (function (A) {
   'use strict';
   const { $, S, Store } = A;
-  let started = false, starting = null;
+  let started = false, starting = null, syncChannel = null, realtimeTimer = 0;
 
   function clearAccountData() {
     S.user = null; S.spaces = [A.clone(A.DEFSPACE)]; S.projects = []; S.media = [];
@@ -56,10 +56,27 @@
       const sync = await Store.flush();
       if (sync?.failed) A.toast(`Synchronisation impossible : ${sync.left} élément(s) restent enregistrés sur cet appareil.`, 5000);
       else if (sync?.left) A.toast(`${sync.left} élément(s) en attente de synchronisation.`, 4000);
+      startRealtime(session.user.id);
+      await A.refreshCloud({ quiet:true });
     })();
     try { return await starting }
     finally { starting = null }
   };
+
+  function stopRealtime() {
+    clearTimeout(realtimeTimer); realtimeTimer = 0;
+    if (syncChannel) { A.sb.removeChannel(syncChannel).catch?.(() => {}); syncChannel = null }
+  }
+  function startRealtime(userId) {
+    if (!A.sb.channel || syncChannel?.topic?.includes(userId)) return;
+    stopRealtime();
+    syncChannel = A.sb.channel('atelier-items-' + userId)
+      .on('postgres_changes', { event:'*', schema:'public', table:'items', filter:'user_id=eq.' + userId }, () => {
+        clearTimeout(realtimeTimer);
+        realtimeTimer = setTimeout(() => A.refreshCloud?.({ quiet:true }), 900);
+      })
+      .subscribe(status => { if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') console.warn('Atelier realtime:', status) });
+  }
 
   let cloudRefresh = null;
   const collectionStamp = rows => (rows || []).map(x => String(x.id) + ':' + String(x.up || 0) + ':' + (x.del ? '1' : '0')).sort().join('|');
@@ -150,7 +167,7 @@
     if (ev === 'PASSWORD_RECOVERY') { A.showAuth('reset'); return }
     if (ev === 'SIGNED_IN' && (!started || S.user?.id !== session?.user?.id)) setTimeout(() => A.start().catch(e => A.showAuth('login', e.message || 'Connexion impossible.', true)), 0);
     if (ev === 'SIGNED_OUT') {
-      started = false; clearAccountData();
+      started = false; stopRealtime(); clearAccountData();
       A.showAuth('login', 'Tu es déconnecté.');
     }
   });
@@ -163,7 +180,7 @@
   addEventListener('online', () => A.refreshCloud?.({ quiet:true }));
   setInterval(() => {
     if (document.visibilityState === 'visible' && S.user) A.refreshCloud?.({ quiet:true });
-  }, 15000);
+  }, 8000);
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
