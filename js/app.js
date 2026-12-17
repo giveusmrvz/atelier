@@ -63,6 +63,7 @@
 
   let cloudRefresh = null;
   const collectionStamp = rows => (rows || []).map(x => String(x.id) + ':' + String(x.up || 0) + ':' + (x.del ? '1' : '0')).sort().join('|');
+  const projectContentStamp = p => { const copy = A.clone(p); delete copy.up; delete copy.thumb; return JSON.stringify(copy) };
   A.refreshCloud = async ({ quiet = true } = {}) => {
     const userId = S.user?.id;
     if (!userId || !S.online || !started || document.visibilityState === 'hidden') return { skipped:true };
@@ -87,7 +88,7 @@
         const openId = A.E?.doc?.id;
         if (openId && !A.E.dirty && !A.E.saving) {
           const latest = S.projects.find(p => p.id === openId && !p.del);
-          if (latest && (latest.up || 0) > (A.E.doc.up || 0)) applied = !!A.applyRemoteProject?.(latest);
+          if (latest && projectContentStamp(latest) !== projectContentStamp(A.E.doc)) applied = !!A.applyRemoteProject?.(latest);
         }
         if (!A.E?.doc && before !== after && !$('#home').hidden) A.renderHome();
         const left = await Store.pending(userId);
