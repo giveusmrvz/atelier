@@ -299,7 +299,7 @@
     const visible = o => {
       if (!viewport) return true;
       const a = (o.r || 0) * Math.PI / 180, co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
-      const hw = (co * o.w + si * o.h) / 2 + 12, hh = (si * o.w + co * o.h) / 2 + 12;
+      const hw = (co * o.w + si * o.h) / 2 + 50, hh = (si * o.w + co * o.h) / 2 + 50;
       const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
       return cx + hw >= viewport.l && cx - hw <= viewport.r && cy + hh >= viewport.t && cy - hh <= viewport.b;
     };
