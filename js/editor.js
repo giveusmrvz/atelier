@@ -89,7 +89,7 @@
     E.panel = null; E.bgSelected = false; E.cur = clamp(E.cur, 0, d.n - 1);
     E.hist = [snap()]; E.hi = 0; E.dirty = false; E.again = false;
     $('#pname').value = d.name;
-    setStatus('ok'); updUndo(); refreshAll(); renderThumbs();
+    setStatus('ok'); updUndo(); refreshAll(); renderThumbs(); refreshLegacyThumb();
     return true;
   };
   A.openProject = async id => {
