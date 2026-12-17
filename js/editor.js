@@ -205,7 +205,7 @@
   let raf = 0, dragRenderCache = null;
   function draw() { if (!E.doc || raf) return; raf = requestAnimationFrame(() => { raf = 0; paint() }) }
   A.draw = draw;
-  function paintArtBase(c, d, viewport, excludeIds = null) {
+  function paintArtBase(c, d, viewport, excludeIds = null, moving = false) {
     const TW = d.w * d.n, slide = E.view === 'slide', fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
     const k = DPR * V.z, R = 14 / V.z;
     c.setTransform(k,0,0,k,DPR*V.x,DPR*V.y); A.setRK(k);
@@ -213,7 +213,7 @@
       const ghostOpt = { viewport, excludeSlide:E.cur, excludeIds };
       c.save(); A.rr(c,0,0,TW,d.h,R); c.clip(); c.globalAlpha=.28; A.paintDoc(c,d,A.prevImg,ghostOpt); c.restore();
     }
-    c.save(); c.shadowColor='rgba(0,0,0,.55)'; c.shadowBlur=18*DPR; c.shadowOffsetY=6*DPR;
+    c.save(); c.shadowColor='rgba(0,0,0,.55)'; c.shadowBlur=(moving?18:50)*DPR; c.shadowOffsetY=(moving?6:14)*DPR;
     c.fillStyle=d.bg.type==='none'?checker(c):'#1A1816'; A.rr(c,fx0,0,fw,d.h,R); c.fill(); c.restore();
     c.save(); A.rr(c,fx0,0,fw,d.h,R); c.clip();
     A.paintDoc(c,d,A.prevImg,{ viewport, excludeIds, ...(slide && A.isClassic(d) ? {slide:E.cur} : {}) });
@@ -254,7 +254,7 @@
         surface.width = cv.width; surface.height = cv.height;
         const sc = surface.getContext('2d');
         sc.setTransform(1,0,0,1,0,0); sc.clearRect(0,0,surface.width,surface.height);
-        paintArtBase(sc,d,viewport,movingIds);
+        paintArtBase(sc,d,viewport,movingIds,true);
         dragRenderCache = { gesture:G, canvas:surface, width:cv.width, height:cv.height, x:V.x, y:V.y, z:V.z, slide:E.cur, doc:d };
       }
       c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,cv.width,cv.height); c.drawImage(dragRenderCache.canvas,0,0);
@@ -265,7 +265,7 @@
       c.restore();
     } else {
       dragRenderCache = null;
-      paintArtBase(c,d,viewport);
+      paintArtBase(c,d,viewport,null,moving);
     }
     if (E.crop) { const o = selObj(); if (o && o.t === 'img' && o.mid) { const im = A.prevImg(o.mid); if (im) { c.save(); c.translate(o.x + o.w / 2, o.y + o.h / 2); c.rotate((o.r || 0) * Math.PI / 180); if (o.fx) c.scale(-1, 1); const g = A.imgDraw(o, im); c.globalAlpha = .35; c.drawImage(im, g.dx, g.dy, g.iw, g.ih); c.restore() } } }
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
