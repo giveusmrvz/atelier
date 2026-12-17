@@ -287,14 +287,29 @@
   A.isClassic = d => d.mode === 'classic';
   /* classique : chaque slide est indépendante (fond et éléments découpés slide par slide) */
   A.paintDoc = (c, d, get, opt) => {
-    const bg = !(opt && opt.nobg);
-    if (!A.isClassic(d)) { if (bg) A.paintBg(c, d, 0, 0, get); for (const o of d.objs) A.paintObj(c, o, get, opt); if (bg) paintGrain(c, d, 0, d.w * d.n); return }
+    const bg = !(opt && opt.nobg), viewport = opt && opt.viewport;
+    const visible = o => {
+      if (!viewport) return true;
+      const a = (o.r || 0) * Math.PI / 180, co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
+      const hw = (co * o.w + si * o.h) / 2 + 12, hh = (si * o.w + co * o.h) / 2 + 12;
+      const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+      return cx + hw >= viewport.l && cx - hw <= viewport.r && cy + hh >= viewport.t && cy - hh <= viewport.b;
+    };
+    if (!A.isClassic(d)) {
+      if (bg) A.paintBg(c, d, 0, 0, get);
+      for (const o of d.objs) if (visible(o)) A.paintObj(c, o, get, opt);
+      if (bg) paintGrain(c, d, 0, d.w * d.n);
+      return;
+    }
     const only = opt && opt.slide != null ? opt.slide : null;
     for (let i = 0; i < d.n; i++) {
       if (only != null && i !== only) continue;
-      c.save(); c.beginPath(); c.rect(i * d.w, 0, d.w, d.h); c.clip(); if (bg) A.paintBg(c, d, i * d.w, d.w, get);
-      for (const o of d.objs) if (A.slideOf(d, o) === i) A.paintObj(c, o, get, opt);
-      if (bg) paintGrain(c, d, i * d.w, d.w);
+      const sx = i * d.w;
+      if (viewport && (sx > viewport.r || sx + d.w < viewport.l || d.h < viewport.t || 0 > viewport.b)) continue;
+      c.save(); c.beginPath(); c.rect(sx, 0, d.w, d.h); c.clip();
+      if (bg) A.paintBg(c, d, sx, d.w, get);
+      for (const o of d.objs) if (A.slideOf(d, o) === i && visible(o)) A.paintObj(c, o, get, opt);
+      if (bg) paintGrain(c, d, sx, d.w);
       c.restore();
     }
   };
