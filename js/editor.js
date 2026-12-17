@@ -140,7 +140,13 @@
     const tx = a.x + (a.w - d.w * tz) / 2 - i * d.w * tz, ty = a.y + (a.h - d.h * tz) / 2 + 8;
     if (!smooth) { V.x = tx; V.y = ty; V.z = tz; draw(); updZoom(); return }
     cancelAnimationFrame(anim); const x0 = V.x, y0 = V.y, t0 = performance.now();
-    const step = t => { const k = Math.min(1, (t - t0) / 260), e = 1 - Math.pow(1 - k, 3); V.x = x0 + (tx - x0) * e; V.y = y0 + (ty - y0) * e; V.z = tz; draw(); if (k < 1) anim = requestAnimationFrame(step) };
+    const step = t => {
+      const k = Math.min(1, (t - t0) / 210), e = 1 - Math.pow(1 - k, 3);
+      V.x = x0 + (tx - x0) * e; V.y = y0 + (ty - y0) * e; V.z = tz;
+      if (raf) { cancelAnimationFrame(raf); raf = 0 }
+      paint();
+      if (k < 1) anim = requestAnimationFrame(step);
+    };
     anim = requestAnimationFrame(step);
   }
   A.goSlide = goSlide;
@@ -207,8 +213,8 @@
     const paintOpt = { viewport };
     if (slide) { const ghostOpt = { viewport, excludeSlide:E.cur }; c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg, ghostOpt); c.restore() }
     const fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
-    c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 50 * DPR; c.shadowOffsetY = 14 * DPR; c.fillStyle = d.bg.type === 'none' ? checker(c) : '#1A1816'; A.rr(c, fx0, 0, fw, d.h, R); c.fill(); c.restore();
-    c.save(); A.rr(c, fx0, 0, fw, d.h, R); c.clip(); A.paintDoc(c, d, A.prevImg); c.restore();
+    c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = (moving ? 18 : 50) * DPR; c.shadowOffsetY = (moving ? 6 : 14) * DPR; c.fillStyle = d.bg.type === 'none' ? checker(c) : '#1A1816'; A.rr(c, fx0, 0, fw, d.h, R); c.fill(); c.restore();
+    c.save(); A.rr(c, fx0, 0, fw, d.h, R); c.clip(); A.paintDoc(c, d, A.prevImg, paintOpt); c.restore();
     if (E.crop) { const o = selObj(); if (o && o.t === 'img' && o.mid) { const im = A.prevImg(o.mid); if (im) { c.save(); c.translate(o.x + o.w / 2, o.y + o.h / 2); c.rotate((o.r || 0) * Math.PI / 180); if (o.fx) c.scale(-1, 1); const g = A.imgDraw(o, im); c.globalAlpha = .35; c.drawImage(im, g.dx, g.dy, g.iw, g.ih); c.restore() } } }
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     const sw = d.w * V.z, sh = d.h * V.z;
@@ -242,10 +248,11 @@
         c.fillStyle = '#A68BFF'; c.font = '600 10px Geist Mono, monospace'; c.textAlign = 'left'; c.textBaseline = 'middle';
         c.fillText(Math.round(Math.abs(q.b - q.a)) + ' px', x + 6, (y1 + y2) / 2); c.fillText(Math.round(Math.abs(q.d - q.c)) + ' px', x + 6, (y3 + y4) / 2);
       } else {
+        c.save(); c.strokeStyle = g.center ? '#F2C94C' : '#A68BFF'; c.lineWidth = g.center ? 1.6 : 1;
         c.beginPath();
         if (g.x != null) { const x = V.x + g.x * V.z; c.moveTo(x, V.y - 14); c.lineTo(x, V.y + sh + 14) }
         else if (g.y != null) { const y = V.y + g.y * V.z; c.moveTo(V.x - 14, y); c.lineTo(V.x + TW * V.z + 14, y) }
-        c.stroke();
+        c.stroke(); c.restore();
       }
     }
     if (E.dimGuides && selObj()) {
@@ -349,13 +356,16 @@
   /* ---------- pointeur ---------- */
   const PT = new Map(); let G = null;
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
-  function snapMove(o, ignore = null) {
+  function makeSnapCache(ignore = new Set()) {
+    return E.doc.objs.filter(q => !ignore.has(q) && !q.hid).map(q => ({ q, b:aabb(q) }));
+  }
+  function snapMove(o, ignore = null, cache = null) {
     const d = E.doc, th = 18 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
     const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
     const mx = d.w * (portrait ? .07 : square ? .06 : .05), my = d.h * (portrait ? .12 : square ? .06 : .07), mb = d.h * (portrait ? .19 : square ? .06 : .07);
     const X = [si * d.w, si * d.w + mx, si * d.w + d.w / 2, (si + 1) * d.w - mx, (si + 1) * d.w], Y = [0, my, d.h / 2, d.h - mb, d.h];
-    const peers = d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid && slideOf(q) === si);
-    const peerBounds = peers.map(q => ({ q, b: aabb(q) }));
+    const peerBounds = (cache || d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid).map(q => ({ q, b:aabb(q) })))
+      .filter(({ q }) => !q.hid && slideOf(q) === si);
     E.guides = [];
     for (const { b } of peerBounds) { X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
     const cx0 = (bx.l + bx.r) / 2, cy0 = (bx.t + bx.b) / 2;
@@ -397,8 +407,8 @@
         takeY(after - bx.t, after, { gapY: { a:bottom.b, b:after, c:top.b, d:bottom.t, x:(Math.max(bx.l,top.l,bottom.l)+Math.min(bx.r,top.r,bottom.r))/2 } });
       }
     }
-    if (dx != null) { o.x += dx; E.guides.push({ x: gx }); if (gapX) E.guides.push(gapX) }
-    if (dy != null) { o.y += dy; E.guides.push({ y: gy }); if (gapY) E.guides.push(gapY) }
+    if (dx != null) { o.x += dx; E.guides.push({ x:gx, center:Math.abs(gx - (si + .5) * d.w) < .5 }); if (gapX) E.guides.push(gapX) }
+    if (dy != null) { o.y += dy; E.guides.push({ y:gy, center:Math.abs(gy - d.h / 2) < .5 }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
   let lastZoomPoint = null;
@@ -412,12 +422,15 @@
     if (!E.doc) return; cv.setPointerCapture(e.pointerId); A.closePop(); const lp = local(e); PT.set(e.pointerId, lp);
     if (PT.size === 2) {
       const [a, b] = [...PT.values()]; if (G && G.moved && G.m !== 'pan' && G.m !== 'swipe') commit();
-      const mid = toDoc((a.x + b.x) / 2, (a.y + b.y) / 2);
-      if (E.bgSelected && bgFrame()) { G = { m:'pinchbg', o:bgFrame(), bg0:{...E.doc.bg}, d0:Math.hypot(a.x-b.x,a.y-b.y), anchorDoc:mid }; E.guides=[]; return }
-      if (isMulti() && !E.crop) { const list = selSet().filter(x => !x.lk), hh = [...hits(mid), ...hits(toDoc(a.x, a.y)), ...hits(toDoc(b.x, b.y))]; if (list.some(x => hh.includes(x))) { const bx = selBox(list); G = { m: 'pinchobj', list, o0s: list.map(clone), d0: Math.hypot(a.x - b.x, a.y - b.y), cx: (bx.l + bx.r) / 2, cy: (bx.t + bx.b) / 2 }; E.guides = []; return } }
-      const o = selObj(), distance = Math.hypot(a.x - b.x, a.y - b.y), midScreen = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, midDoc = toDoc(midScreen.x, midScreen.y);
-      const onSel = o && !o.lk && !o.hid && (hits(mid).includes(o) || hits(toDoc(a.x, a.y)).includes(o) || hits(toDoc(b.x, b.y)).includes(o));
-      G = E.crop && o ? { m: 'pinchcrop', o, z0: o.z || 1, ox0:o.ox||0, oy0:o.oy||0, r0:o.r||0, anchorDoc:midDoc, d0:distance } : onSel ? { m: 'pinchobj', o, o0: clone(o), d0: distance, a0: Math.atan2(b.y - a.y, b.x - a.x) } : { m: 'pinch', d0: distance, z0: V.z, mid: midScreen, vx: V.x, vy: V.y };
+      const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      const midScreen = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const midDoc = toDoc(midScreen.x, midScreen.y);
+      const o = selObj();
+      // On mobile, two fingers zoom the canvas, not the selected object.
+      // Photo-content zoom remains available in the dedicated crop mode.
+      G = E.crop && o
+        ? { m:'pinchcrop', o, z0:o.z||1, ox0:o.ox||0, oy0:o.oy||0, r0:o.r||0, anchorDoc:midDoc, d0:distance }
+        : { m:'pinch', d0:distance, z0:V.z, anchorDoc:midDoc };
       E.guides = []; return;
     }
     if (PT.size > 2) return;
@@ -462,14 +475,15 @@
     if (t) E.bgSelected = false;
     if (t && e.pointerType === 'touch' && !E.multi) lpTimer = setTimeout(() => { if (G && !G.moved && PT.size === 1) { if (E.sel !== t.id) { E.sel = null; E.ms = [] } E.multi = true; toggleMulti(t); A.buzz?.(25);  G = { m: 'dead' } } }, 480);
     if (t && (e.shiftKey || E.multi)) { if (e.pointerType === 'mouse') { toggleMulti(t); G = { m: 'dead' }; return } G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tapMulti: t }; return }
-    if (t && isMulti() && E.ms.includes(t.id) && !E.multi) { const list = selSet(); G = { m: 'mmove', list, o0s: list.map(clone), p0: p, lp, moved: false }; return }
+    if (t && isMulti() && E.ms.includes(t.id) && !E.multi) { const list = selSet(); G = { m:'mmove', list, o0s:list.map(clone), snapCache:makeSnapCache(new Set(list)), p0:p, lp, moved:false }; return }
     if (e.altKey && hs.length > 1 && o) { const k = hs.indexOf(o); t = hs[(k + 1) % hs.length] }
     if (t && e.pointerType !== 'mouse' && t.id !== E.sel) { G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tap: t }; return }
     if (t && E.view === 'slide' && slideAt(p) !== E.cur && slideAt(p) != null) { G = { m: 'swipe', lp, pd: p, vx: V.x, vy: V.y, moved: false }; return }
     if (t) {
-      const now = Date.now(), dbl = selectedTextDoubleTap || (!cycled && t.id === E.sel && now - lastTap < 320); lastTap = now;
+      const wasSelected = t.id === E.sel || (isMulti() && E.ms.includes(t.id));
+      const now = Date.now(), dbl = selectedTextDoubleTap || (!cycled && wasSelected && now - lastTap < 320); lastTap = now;
       if (t.id !== E.sel) select(t.id);
-      G = { m: 'move', o: t, o0: clone(t), p0: p, lp, moved: false, dbl, wasSel: t.id === E.sel }; return;
+      G = { m: 'move', o: t, o0: clone(t), snapCache:makeSnapCache(new Set([t])), p0: p, lp, moved: false, dbl, wasSel:wasSelected }; return;
     }
     if (E.multi) {
       const si = slideAt(p);
@@ -497,12 +511,12 @@
   });
   cv.addEventListener('pointermove', e => {
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp); if (G.m === 'dead') return;
-    if (G.m === 'pinch' || G.m === 'pinchcrop' || G.m === 'pinchobj' || G.m === 'pinchbg') {
-      if (PT.size < 2) return; const [a, b] = [...PT.values()], dd = Math.hypot(a.x - b.x, a.y - b.y);
-      if (G.m === 'pinchcrop' || G.m === 'pinchbg') {
-        const base = G.m === 'pinchbg' ? G.bg0 : { z:G.z0, ox:G.ox0, oy:G.oy0, r:G.r0 };
-        const im = A.prevImg(base.mid || G.o.mid), mid = toDoc((a.x + b.x) / 2, (a.y + b.y) / 2);
-        setImageZoomAt(G.o, im, G.anchorDoc, mid, (base.z || 1) * dd / G.d0, base);
+    if (G.m === 'pinch' || G.m === 'pinchcrop') {
+      if (PT.size < 2) return;
+      const [a, b] = [...PT.values()], dd = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      if (G.m === 'pinchcrop') {
+        const o = G.o, im = A.prevImg(o.mid), mid = toDoc((a.x + b.x) / 2, (a.y + b.y) / 2);
+        setImageZoomAt(o, im, G.anchorDoc, mid, G.z0 * dd / G.d0, { z:G.z0, ox:G.ox0, oy:G.oy0, r:G.r0 });
         draw(); return;
       }
       if (G.m === 'pinchobj' && G.list) {
@@ -517,7 +531,9 @@
         draw(); return;
       }
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z = clamp(G.z0 * dd / G.d0, .03, 100);
-      V.x = mid.x - (G.mid.x - G.vx) * z / G.z0; V.y = mid.y - (G.mid.y - G.vy) * z / G.z0; V.z = z; draw(); updZoom(); return;
+      V.x = mid.x - G.anchorDoc.x * z;
+      V.y = mid.y - G.anchorDoc.y * z;
+      V.z = z; draw(); updZoom(); return;
     }
     if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) { G.moved = true; clearTimeout(lpTimer) }
     if (G.m === 'pan') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
@@ -554,13 +570,13 @@
       const movable = G.list.filter(m => !m.lk);
       if (movable.length && !e.altKey) {
         const b = selBox(movable), virtual = { x:b.l, y:b.t, w:b.r-b.l, h:b.b-b.t, r:0, t:'shape' };
-        snapMove(virtual, new Set(G.list));
+        snapMove(virtual, new Set(G.list), G.snapCache);
         const dx = virtual.x - b.l, dy = virtual.y - b.t;
         if (dx || dy) movable.forEach(m => { m.x += dx; m.y += dy });
       } else E.guides = [];
       draw(); return;
     }
-    if (G.m === 'move') { if (!G.moved || o.lk) return; o.x = o0.x + p.x - G.p0.x; o.y = o0.y + p.y - G.p0.y; if (!e.altKey) snapMove(o); draw(); return }
+    if (G.m === 'move') { if (!G.moved || o.lk) return; o.x = o0.x + p.x - G.p0.x; o.y = o0.y + p.y - G.p0.y; if (!e.altKey) snapMove(o, null, G.snapCache); draw(); return }
     if (G.m === 'rot') { let a = Math.atan2(p.y - (o.y + o.h / 2), p.x - (o.x + o.w / 2)) * 180 / Math.PI + 90; a = ((a + 540) % 360) - 180; const sn = Math.round(a / 15) * 15; if (Math.abs(a - sn) < 3) a = sn; o.r = Math.round(a * 10) / 10; draw(); return }
     const a = (o0.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), vx = p.x - G.fix.x, vy = p.y - G.fix.y, lx = vx * c + vy * s, ly = -vx * s + vy * c;
     if (G.m === 'w') { const w = Math.max(40, lx), ncx = G.fix.x + c * w / 2, ncy = G.fix.y + s * w / 2; o.w = w; o.x = ncx - w / 2; o.y = ncy - o.h / 2; draw(); return }
@@ -594,13 +610,13 @@
   function endPtr(e) {
     clearTimeout(lpTimer);
     if (!PT.has(e.pointerId)) return; PT.delete(e.pointerId); if (!G) return; if (G.m === 'dead') { if (!PT.size) G = null; return }
-    if (G.m === 'pinch' && PT.size <= 1) {
-      const d = E.doc, a = area(), zs = Math.min(a.w / d.w, a.h / d.h) * .94;
-      if (E.view === 'slide' && V.z < zs * .85) { if (isDesign()) goSlide(0); else { const c = clamp(Math.floor(((cv.clientWidth / 2 - V.x) / V.z) / d.w), 0, d.n - 1); E.cur = c; setView('canvas'); fit(true); A.toast('Vue d’ensemble'); } G = PT.size ? { m: 'dead' } : null; return }
-    }
     if (G.m === 'pinchbg') { commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'pinchobj' && G.list) { G.list.forEach(m => { if (m.t === 'text') m.fs = Math.round(m.fs * 10) / 10 }); commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
-    if (G.m === 'mmove') { if (G.moved) commit(); E.guides = []; G = null; draw(); return }
+    if (G.m === 'mmove') {
+      if (G.moved) commit();
+      else { E.sel = null; E.ms = []; E.multi = false; E.panel = null; E.bgSelected = false; refreshAll() }
+      E.guides = []; G = null; draw(); return;
+    }
     if (G.m === 'pinchobj') { if (G.o.t === 'text') G.o.fs = Math.round(G.o.fs * 10) / 10; commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'pinch' || G.m === 'pinchcrop') { if (G.m === 'pinchcrop') { commit(); renderInsp() } if (PT.size === 0) G = null; else { const [lp] = [...PT.values()]; G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: true } } return }
     if (G.m === 'bgmove' || G.m === 'bgzoom' || G.m === 'bgrot') { if (G.moved) commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; draw(); return }
@@ -647,7 +663,8 @@
     else if (G.m === 'move' && !G.moved) {
       const o = G.o;
       if (G.dbl) { if (o.t === 'text') focusText(); else if (o.t === 'img' && o.mid) startCrop() }
-      else if (o.t === 'img' && !o.mid && (G.wasSel || e.pointerType === 'mouse')) pickInto(o);
+      else if (G.wasSel) { E.sel = null; E.ms = []; E.multi = false; E.panel = null; E.crop = false; refreshAll() }
+      else if (o.t === 'img' && !o.mid) pickInto(o);
     }
     else if (G.moved || G.m !== 'move') { const o = G.o; if (G.m === 'res' && o?.t === 'text') o.fs = Math.round(o.fs * 10) / 10; commit(); renderInsp() }
     E.guides = []; E.dimGuides = null; G = null; draw();
