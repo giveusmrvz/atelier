@@ -645,9 +645,10 @@
     if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) { G.moved = true; clearTimeout(lpTimer) }
     if (G.m === 'bgTap') {
       if (!G.moved) return;
+      lastPinchFocus = null;
       const pending = G, dx = lp.x - pending.lp.x, dy = lp.y - pending.lp.y;
       // A horizontal gesture on a mobile slide is navigation, never background selection.
-      if (A.isMobile() && E.view === 'slide' && !pending.wasSelected && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      if (A.isMobile() && E.view === 'slide' && (!pending.wasSelected || !bgFrame()) && Math.abs(dx) > Math.abs(dy) * 1.15) {
         G = { m:'swipe', lp:pending.lp, pd:pending.p0, vx:pending.vx, vy:pending.vy, moved:true };
         V.x = pending.vx + dx; draw(); return;
       }
@@ -661,8 +662,8 @@
       G = { m:E.view === 'slide' ? 'pan' : 'pan', lp:pending.lp, pd:pending.p0, vx:pending.vx, vy:pending.vy, moved:true };
       V.x = pending.vx + dx; V.y = pending.vy + dy; draw(); return;
     }
-    if (G.m === 'pan') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
-    if (G.m === 'swipe') { if (G.moved) { V.x = G.vx + (lp.x - G.lp.x); draw() } return }
+    if (G.m === 'pan') { if (G.moved) { lastPinchFocus = null; V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
+    if (G.m === 'swipe') { if (G.moved) { lastPinchFocus = null; V.x = G.vx + (lp.x - G.lp.x); draw() } return }
     if (G.m === 'bgmove' || G.m === 'bgzoom') {
       if (!G.moved) return;
       const im = A.prevImg(G.bg0.mid), dest = toDoc(lp.x, lp.y);
