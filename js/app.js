@@ -61,27 +61,50 @@
     finally { starting = null }
   };
 
-  A.syncNow = async () => {
+  let cloudRefresh = null;
+  const collectionStamp = rows => (rows || []).map(x => String(x.id) + ':' + String(x.up || 0) + ':' + (x.del ? '1' : '0')).sort().join('|');
+  A.refreshCloud = async ({ quiet = true } = {}) => {
     const userId = S.user?.id;
-    if (!userId) throw new Error('Connecte-toi pour synchroniser tes projets.');
-    if (!S.online) throw new Error('Connecte-toi à Internet pour synchroniser.');
-    // Inclure les modifications encore ouvertes dans l'éditeur avant l'envoi.
-    if (A.E?.doc) {
-      await A.saveNow?.();
-      if (A.E?.dirty) throw new Error('Le projet ouvert n’a pas pu être enregistré. Réessaie avant de synchroniser.');
-    }
-    const sent = await Store.flush();
-    if (S.user?.id !== userId) throw new Error('Le compte a changé pendant la synchronisation.');
-    const data = await Store.pullRemote();
-    if (S.user?.id !== userId) throw new Error('Le compte a changé pendant la synchronisation.');
-    S.spaces = data.spaces; S.projects = data.projects; S.media = data.media;
-    if (!S.spaces.find(s => s.id === 'default')) S.spaces.unshift(A.clone(A.DEFSPACE));
-    if (!S.spaces.find(s => s.id === S.space)) S.space = 'default';
-    A.renderHome();
-    const left = await Store.pending(userId);
-    return { left, failed: !!sent?.failed };
+    if (!userId || !S.online || !started || document.visibilityState === 'hidden') return { skipped:true };
+    if (cloudRefresh) return cloudRefresh;
+    cloudRefresh = (async () => {
+      try {
+        // Save local edits first; only a clean editor accepts a newer remote project.
+        if (A.E?.doc && A.E.dirty) {
+          await A.saveNow?.();
+          if (A.E.dirty) throw new Error('Le projet ouvert n’a pas pu être enregistré.');
+        }
+        const before = [collectionStamp(S.spaces),collectionStamp(S.projects),collectionStamp(S.media)].join('||');
+        const sent = await Store.flush();
+        if (S.user?.id !== userId) throw new Error('Le compte a changé pendant la synchronisation.');
+        const data = await Store.pullRemote();
+        if (S.user?.id !== userId) throw new Error('Le compte a changé pendant la synchronisation.');
+        S.spaces = data.spaces; S.projects = data.projects; S.media = data.media;
+        if (!S.spaces.find(s => s.id === 'default')) S.spaces.unshift(A.clone(A.DEFSPACE));
+        if (!S.spaces.find(s => s.id === S.space)) S.space = 'default';
+        const after = [collectionStamp(S.spaces),collectionStamp(S.projects),collectionStamp(S.media)].join('||');
+        let applied = false;
+        const openId = A.E?.doc?.id;
+        if (openId && !A.E.dirty && !A.E.saving) {
+          const latest = S.projects.find(p => p.id === openId && !p.del);
+          if (latest && (latest.up || 0) > (A.E.doc.up || 0)) applied = !!A.applyRemoteProject?.(latest);
+        }
+        if (!A.E?.doc && before !== after && !$('#home').hidden) A.renderHome();
+        const left = await Store.pending(userId);
+        A.emit('sync', { left, failed:!!sent?.failed, userId, remoteChanged:before !== after });
+        if (!quiet && (sent?.failed || left)) A.toast('Synchronisation incomplète : ' + left + ' élément(s) en attente.', 4500);
+        else if (!quiet) A.toast(applied || before !== after ? 'Atelier est à jour sur tes appareils.' : 'Synchronisation terminée.', 2400);
+        return { left, failed:!!sent?.failed, changed:before !== after, applied };
+      } catch (e) {
+        console.warn('Synchronisation multi-appareils', e);
+        if (!quiet) A.toast('Synchronisation impossible : ' + (e.message || 'vérifie ta connexion.'), 5000);
+        return { failed:true, error:e };
+      }
+    })();
+    try { return await cloudRefresh }
+    finally { cloudRefresh = null }
   };
-
+  A.syncNow = () => A.refreshCloud({ quiet:false });
   A.signOut = async () => {
     const userId = S.user?.id;
     if (!userId) { A.showAuth('login'); return }
@@ -131,9 +154,18 @@
     }
   });
 
+  // Synchronisation croisée au retour sur l'app puis périodiquement tant qu'elle est visible.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') A.refreshCloud?.({ quiet:true });
+  });
+  addEventListener('focus', () => A.refreshCloud?.({ quiet:true }));
+  addEventListener('online', () => A.refreshCloud?.({ quiet:true }));
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && S.user) A.refreshCloud?.({ quiet:true });
+  }, 15000);
+
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
   }
-
   A.start().catch(e => { console.error(e); A.showAuth('login', 'Impossible de démarrer : ' + (e.message || e), true) });
 })(window.A);
