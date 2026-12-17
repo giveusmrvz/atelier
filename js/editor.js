@@ -81,6 +81,17 @@
   }
 
   /* ---------- ouverture et fermeture ---------- */
+  A.applyRemoteProject = p => {
+    if (!E.doc || E.doc.id !== p?.id || E.dirty || E.saving) return false;
+    const d = clone(p);
+    d.objs.forEach(o => { if (o.t === 'img' && o.path && !o.mid) o.mid = o.path });
+    E.doc = d; E.sel = null; E.ms = []; E.multi = false; E.crop = false;
+    E.panel = null; E.bgSelected = false; E.cur = clamp(E.cur, 0, d.n - 1);
+    E.hist = [snap()]; E.hi = 0; E.dirty = false; E.again = false;
+    $('#pname').value = d.name;
+    setStatus('ok'); updUndo(); refreshAll(); renderThumbs();
+    return true;
+  };
   A.openProject = async id => {
     if (anim) { cancelAnimationFrame(anim); anim = 0 }
     const p = S.projects.find(x => x.id === id); if (!p || p.del) { location.hash = ''; return }
