@@ -71,7 +71,7 @@
     cloudRefresh = (async () => {
       try {
         // Save local edits first; only a clean editor accepts a newer remote project.
-        if (A.E?.doc && A.E.dirty) {
+        if (A.E?.doc && (A.E.dirty || A.E.saving)) {
           await A.saveNow?.();
           if (A.E.dirty) throw new Error('Le projet ouvert n’a pas pu être enregistré.');
         }
