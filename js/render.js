@@ -122,10 +122,11 @@
       c.fillStyle = b.c1 || '#0F0E0C'; c.fillRect(x0, 0, TW, H);
       const im = b.mid && get ? get(b.mid) : null;
       if (im) {
-        const o = { w: TW, h: H, z: b.z || 1, ox: b.ox || 0, oy: b.oy || 0 }, g = A.imgDraw(o, im), src = A.adjImg ? A.adjImg(b.mid, im, b.adj) : im;
+        const o = { w: TW, h: H, z: b.z || 1, ox: b.ox || 0, oy: b.oy || 0, fx:!!b.fx, fy:!!b.fy }, g = A.imgDraw(o, im), src = A.adjImg ? A.adjImg(b.mid, im, b.adj) : im;
         const src2 = b.blur ? A.blurred('bg' + b.mid + A.adjKey(b.adj), src, b.blur) : src;
         c.save(); c.beginPath(); c.rect(x0, 0, TW, H); c.clip();
         c.translate(x0 + TW / 2, H / 2); c.rotate((b.r || 0) * Math.PI / 180);
+        if (b.fx) c.scale(-1, 1); if (b.fy) c.scale(1, -1);
         c.drawImage(src2, g.dx, g.dy, g.iw, g.ih); c.restore();
       }
       if (b.dim) { c.fillStyle = `rgba(0,0,0,${b.dim / 100})`; c.fillRect(x0, 0, TW, H) }
@@ -390,7 +391,7 @@
     const d = { v: 2, id: uid(), name: name || 'Carrousel sans titre', space: A.S.space, fmt, w, h, n, mode: mode || tp[3], bg: { type: 'solid', c1: '#F7F3EC', c2: '#EEE8FF', a: 0 }, objs: [], at: Date.now(), up: Date.now() };
     const TW = w * n, o = d.objs;
     if (tpl === 'magazine') {
-      d.bg = { type: 'solid', c1: '#F3EEE6', c2: '#F3EEE6', a: 0 }; d.grain = 35;
+      d.bg = { type: 'solid', c1: '#F3EEE6', c2: '#F3EEE6', a: 0 };
       o.push(T(w * .08, h * .06, w * .84, 'N° 01 — CARNET', w * .026, 400, '#0F0E0C', { ff: 'Space Mono', ls: 6 }));
       o.push(T(w * .08, h * .12, w * .84, 'Le titre de ton histoire', w * .13, 400, '#0F0E0C', { ff: 'Gloock', lh: .98, ls: -3 }));
       o.push(P(w * .3, h * .5, w * .62, h * .44, { mask: 'arch' }));
@@ -467,11 +468,11 @@
   const S_ = (k, x, y, w, h, fill, extra) => ({ id: uid(), t: 'shape', k, x, y, w, h, r: 0, op: 1, fill, rad: 0, sw: 0, ...extra });
   A.newDesign = (fmt, tpl, name) => {
     const [w, h] = A.DFORMATS[fmt] || A.DFORMATS.post, m = Math.min(w, h), land = w > h * 1.2;
-    const d = { v: 2, id: uid(), kind: 'design', name: name || 'Création sans titre', space: A.S.space, fmt, w, h, n: 1, mode: 'classic', bg: { type: 'solid', c1: '#F3EEE6', c2: '#A68BFF', c3: '#FF7AB6', a: 0 }, grain: 0, objs: [], at: Date.now(), up: Date.now() };
+    const d = { v: 2, id: uid(), kind: 'design', name: name || 'Création sans titre', space: A.S.space, fmt, w, h, n: 1, mode: 'classic', bg: { type: 'solid', c1: '#F3EEE6', c2: '#A68BFF', c3: '#FF7AB6', a: 0 }, objs: [], at: Date.now(), up: Date.now() };
     const o = d.objs, T2 = (x, y, ww, text, fs, extra) => T(x, y, ww, text, fs, extra.fw || 400, extra.col || '#0F0E0C', extra);
     const MONO = { ff: 'Space Mono' };
     if (tpl === 'd-zine') {
-      d.bg = { type: 'solid', c1: '#EDE6D8', c2: '#EDE6D8', a: 0 }; d.grain = 55;
+      d.bg = { type: 'solid', c1: '#EDE6D8', c2: '#EDE6D8', a: 0 };
       const TAPE = 'rgba(206,186,146,.78)';
       o.push(P(w * .08, h * .09, m * .5, m * .6, { bw: m * .022, bc: '#FAF7F0', bsh: 1, r: -5 }));
       o.push(P(w - m * .46 - w * .07, h * .09 + m * .36, m * .46, m * .54, { bw: m * .022, bc: '#FAF7F0', bsh: 1, r: 6 }));
@@ -481,7 +482,7 @@
       o.push(T(w * .1, h - m * .15, w * .7, 'les meilleurs moments ♡', m * .055, 400, '#B9532F', { ff: 'Caveat', r: -3 }));
     }
     if (tpl === 'd-swiss') {
-      d.bg = { type: 'solid', c1: '#F2F0EB', c2: '#F2F0EB', a: 0 }; d.grain = 20;
+      d.bg = { type: 'solid', c1: '#F2F0EB', c2: '#F2F0EB', a: 0 };
       o.push(T(-m * .04, h * .02, w * 1.1, '24', m * .7, 400, '#E8344E', { ff: 'Archivo Black', lh: .9, ls: -6 }));
       o.push({ ...R(w - m * .12, h * .05, m * .06, m * .06, '#111111'), k: 'ellipse' });
       o.push(R(w * .06, h * .62, w * .88, Math.max(3, m * .004), '#111111'));
@@ -490,7 +491,7 @@
       o.push(T(w * .06, h - m * .08, w * .88, 'TON NOM — @TONCOMPTE', m * .022, 400, '#111111', { ...MONO, ls: 4 }));
     }
     if (tpl === 'd-electric') {
-      d.bg = { type: 'mesh', c1: '#07060F', c2: '#FF2E93', c3: '#3D5AFE', a: 0 }; d.grain = 50;
+      d.bg = { type: 'mesh', c1: '#07060F', c2: '#FF2E93', c3: '#3D5AFE', a: 0 };
       o.push(T(w * .06, h * .07, w * .6, 'COLLECTION 01', m * .026, 400, '#F3EEE6', { ...MONO, ls: 6 }));
       o.push(S_('spark', w - m * .2, h * .05, m * .12, m * .12, '#F3EEE6'));
       const y0 = h * .5 - m * .42;
@@ -500,7 +501,7 @@
       o.push(T(w * .06, h - m * .12, w * .88, 'Disponible le 12.03 — lien en bio', m * .034, 500, '#F3EEE6', { ff: 'Geist' }));
     }
     if (tpl === 'd-polaroid') {
-      d.bg = { type: 'solid', c1: '#E7E1D6', c2: '#E7E1D6', a: 0 }; d.grain = 45;
+      d.bg = { type: 'solid', c1: '#E7E1D6', c2: '#E7E1D6', a: 0 };
       const pw = m * .7, px = w / 2 - pw / 2, py = Math.max(m * .07, h * .5 - pw * .7), bd = m * .035;
       o.push(R(px - bd, py - bd, pw + bd * 2, pw + bd * 4.2, '#FBF9F4', { sh: 1 }));
       o.push(P(px, py, pw, pw, { adj: { f: 'fane' } }));
@@ -508,7 +509,7 @@
       const ty = py + pw + bd * 4.2 + m * .05; if (ty < h - m * .1) o.push(T(w * .1, ty, w * .8, 'Les jours qu’on garde', m * .055, 400, '#2B2824', { ff: 'Gloock', al: 'center', it: 1 }));
     }
     if (tpl === 'd-folk') {
-      d.bg = { type: 'solid', c1: '#B9532F', c2: '#B9532F', a: 0 }; d.grain = 50;
+      d.bg = { type: 'solid', c1: '#B9532F', c2: '#B9532F', a: 0 };
       o.push(S_('flower', -m * .12, -m * .12, m * .44, m * .44, '#F1D9B5'));
       o.push(S_('flower', w - m * .3, h - m * .32, m * .42, m * .42, '#E9A23B'));
       o.push({ ...R(w - m * .2, m * .12, m * .07, m * .07, '#F7EBDD'), k: 'ellipse' });
@@ -517,20 +518,20 @@
       o.push(T(w * .08, h * .72, w * .84, 'SAMEDI · 9H—13H · PLACE DU VILLAGE', m * .024, 400, '#F7EBDD', { ...MONO, al: 'center', ls: 4 }));
     }
     if (tpl === 'd-minimax') {
-      d.bg = { type: 'solid', c1: '#D4F23C', c2: '#D4F23C', a: 0 }; d.grain = 30;
+      d.bg = { type: 'solid', c1: '#D4F23C', c2: '#D4F23C', a: 0 };
       o.push(T(-m * .03, -m * .05, w * 1.2, 'OUI.', m * .5, 400, '#0F0E0C', { ff: 'Anton', lh: .9 }));
       o.push(P(w - m * .5 - w * .06, h - m * .62 - m * .06, m * .5, m * .62, { mask: 'arch' }));
       o.push(T(w * .06, h - m * .3, w - m * .5 - w * .18, 'Une réponse courte, une grande idée.', m * .045, 600, '#0F0E0C', { ff: 'Geist', lh: 1.15 }));
       o.push(T(w * .06, h - m * .1, w * .4, '— 2026', m * .024, 400, '#0F0E0C', MONO));
     }
     if (tpl === 'd-citation') {
-      d.bg = { type: 'mesh', c1: '#160F2E', c2: '#7B5CF0', c3: '#FF6FAE', a: 0 }; d.grain = 45;
+      d.bg = { type: 'mesh', c1: '#160F2E', c2: '#7B5CF0', c3: '#FF6FAE', a: 0 };
       o.push(T2(w * .1, h * .14, m * .3, '“', m * .32, { ff: 'Gloock', col: '#F3EEE6', lh: 1 }));
       o.push(T2(w * .1, h * .4, w * .8, 'Les petites choses font les grandes histoires.', m * (land ? .085 : .095), { ff: 'Gloock', col: '#F3EEE6', lh: 1.08, ls: -1.5 }));
       o.push(T2(w * .1, h * .84, w * .8, '— TON NOM', m * .03, { ff: 'Space Mono', col: '#F3EEE6', ls: 8, op: .8 }));
     }
     if (tpl === 'd-annonce') {
-      d.bg = { type: 'solid', c1: '#F3EEE6', c2: '#F3EEE6', a: 0 }; d.grain = 25;
+      d.bg = { type: 'solid', c1: '#F3EEE6', c2: '#F3EEE6', a: 0 };
       o.push(P(land ? w * .52 : w * .18, land ? h * .1 : h * .3, land ? w * .42 : w * .74, land ? h * .8 : h * .5, { mask: 'blob1' }));
       o.push(T2(w * .07, h * .07, land ? w * .5 : w * .86, 'NOUVEAU', m * .2, { ff: 'Anton', col: '#0F0E0C', lh: .9, ls: -1 }));
       const bs = m * .3; o.push(S_('burst', land ? w * .38 : w * .64, land ? h * .55 : h * .2, bs, bs, '#A68BFF', { r: -12 }));
@@ -538,7 +539,7 @@
       o.push(T2(w * .07, h * .88, w * .86, 'Une phrase pour présenter ce qui arrive.', m * .035, { ff: 'Geist', fw: 500, col: '#0F0E0C', lh: 1.3 }));
     }
     if (tpl === 'd-event') {
-      d.bg = { type: 'solid', c1: '#0F0E0C', c2: '#0F0E0C', a: 0 }; d.grain = 35;
+      d.bg = { type: 'solid', c1: '#0F0E0C', c2: '#0F0E0C', a: 0 };
       o.push(P(land ? w * .55 : w * .08, land ? h * .08 : h * .05, land ? w * .38 : w * .84, land ? h * .84 : h * .5, { mask: 'arch' }));
       const dy = land ? h * .1 : h * .05 + h * .5 + m * .03;
       o.push(T2(w * .08, dy, land ? w * .45 : w * .84, '24.12', m * .26, { ff: 'Bebas Neue', col: '#A68BFF', lh: .9 }));
@@ -546,7 +547,7 @@
       o.push(T2(w * .08, h * .92, w * .84, '19H · LIEU · ENTRÉE LIBRE', m * .028, { ff: 'Space Mono', col: '#F3EEE6', ls: 6, op: .75 }));
     }
     if (tpl === 'd-promo') {
-      d.bg = { type: 'rad', c1: '#E8344E', c2: '#FFB37A', a: 0 }; d.grain = 30;
+      d.bg = { type: 'rad', c1: '#E8344E', c2: '#FFB37A', a: 0 };
       o.push(P(land ? w * .55 : w * .3, land ? h * .15 : h * .38, land ? h * .7 : w * .62, land ? h * .7 : w * .62, { mask: 'circle', bw: m * .015, bc: '#F3EEE6' }));
       o.push(T2(w * .07, h * .06, w * .86, '-30%', m * .3, { ff: 'Archivo Black', col: '#F3EEE6', lh: .9, ls: -3 }));
       o.push(S_('spark', w * .78, h * .07, m * .12, m * .12, '#F3EEE6'));
