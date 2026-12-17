@@ -629,7 +629,15 @@
   cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
   cv.addEventListener('wheel', e => {
     e.preventDefault(); const lp = local(e);
-    if (e.ctrlKey || e.metaKey) { if (E.crop && selObj()) { const o = selObj(), im = A.prevImg(o.mid), anchor = toDoc(lp.x, lp.y), base = { z:o.z||1, ox:o.ox||0, oy:o.oy||0, r:o.r||0 }; setImageZoomAt(o, im, anchor, anchor, base.z * Math.exp(-e.deltaY * .01), base); draw(); clearTimeout(wheelT); wheelT = setTimeout(() => { commit(); renderInsp() }, 300); return } zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return }
+    if (e.ctrlKey || e.metaKey) {
+      const o = E.bgSelected ? bgFrame() : E.crop ? selObj() : null;
+      if (o?.mid) {
+        const im = A.prevImg(o.mid), anchor = toDoc(lp.x, lp.y), base = E.bgSelected ? { ...E.doc.bg } : { z:o.z||1, ox:o.ox||0, oy:o.oy||0, r:o.r||0 };
+        setImageZoomAt(o, im, anchor, anchor, (base.z||1) * Math.exp(-e.deltaY*.01), base);
+        draw(); clearTimeout(wheelT); wheelT=setTimeout(()=>{commit();renderInsp()},300); return;
+      }
+      zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return;
+    }
     if (E.view === 'slide') { wheelAcc += e.deltaX || (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0); clearTimeout(wheelT); wheelT = setTimeout(() => { if (wheelAcc > 40) goSlide(E.cur + 1); else if (wheelAcc < -40) goSlide(E.cur - 1); wheelAcc = 0 }, 80); return }
     const big = Math.abs(e.deltaY) > Math.abs(e.deltaX); V.x -= big && !e.shiftKey ? e.deltaY : e.deltaX; if (e.shiftKey) V.y -= e.deltaY; draw();
   }, { passive: false });
