@@ -217,36 +217,24 @@
       for (let i = 0; i < d.n; i++) { const x0 = V.x + i * sw, mg = Math.min(d.w, d.h) * .06 * V.z; c.strokeRect(x0 + mg, V.y + mg, sw - mg * 2, sh - mg * 2); c.beginPath(); for (const f of [1 / 3, 2 / 3]) { c.moveTo(x0 + sw * f, V.y); c.lineTo(x0 + sw * f, V.y + sh); c.moveTo(x0, V.y + sh * f); c.lineTo(x0 + sw, V.y + sh * f) } c.stroke() }
       c.restore();
     }
-    // Instagram recommended safe area: editor-only overlay, never part of exports.
+    // Instagram safe zone: subtle editor guides, never included in exports.
     {
       const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
       const mx = d.w * (portrait ? .07 : square ? .06 : .05);
       const mt = d.h * (portrait ? .12 : square ? .06 : .07);
-      const mb = d.h * (portrait ? .19 : square ? .06 : .07);
+      const mb = d.h * (portrait ? .12 : square ? .06 : .07);
       c.save();
-      for (let i = 0; i < d.n; i++) {
-        if (slide && i !== E.cur) continue;
-        const x = V.x + i * sw, y = V.y, l = mx * V.z, t = mt * V.z, b = mb * V.z;
-        c.fillStyle = 'rgba(8,8,10,.13)';
-        c.fillRect(x, y, sw, t); c.fillRect(x, y + sh - b, sw, b);
-        c.fillRect(x, y + t, l, sh - t - b); c.fillRect(x + sw - l, y + t, l, sh - t - b);
-        c.strokeStyle = 'rgba(255,190,92,.9)'; c.lineWidth = 1; c.setLineDash([5, 4]);
-        c.strokeRect(x + l, y + t, sw - l * 2, sh - t - b);
-        c.setLineDash([]); c.fillStyle = 'rgba(255,190,92,.95)'; c.font = '600 9px Geist, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'bottom';
-        c.fillText('ZONE CONSEILLÉE INSTAGRAM', x + l + 5, y + t - 5);
-      }
-      const movingPhoto = G && G.m === 'move' ? selObj() : null;
-      if (movingPhoto && movingPhoto.t === 'img' && !movingPhoto.hid) {
-        const si = slide ? E.cur : clamp(Math.floor((movingPhoto.x + movingPhoto.w / 2) / d.w), 0, d.n - 1);
-        const bnd = aabb(movingPhoto), safe = bnd.l >= si * d.w + mx && bnd.r <= (si + 1) * d.w - mx && bnd.t >= mt && bnd.b <= d.h - mb;
-        const status = safe ? 'DANS LA ZONE' : 'HORS ZONE';
-        const sx = V.x + si * sw, sy = V.y, sl = mx * V.z, st = mt * V.z, sb = mb * V.z;
-        c.font = '700 10px Geist, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle';
-        const tw = c.measureText(status).width + 16, bx = sx + sw - sl - 5, by = sy + sh - sb - 8;
-        A.rr(c, bx - tw, by - 10, tw, 20, 10); c.fillStyle = safe ? 'rgba(57,155,105,.95)' : 'rgba(194,126,56,.95)'; c.fill();
-        c.fillStyle = '#FFFFFF'; c.fillText(status, bx - 8, by);
-      }
+      c.strokeStyle = 'rgba(255,255,255,.24)';
+      c.lineWidth = Math.max(.55, .7 * V.z);
+      c.setLineDash([3 * V.z, 5 * V.z]);
+      c.beginPath();
+      for (const xx of [mx, d.w - mx]) { c.moveTo(x + xx * V.z, y); c.lineTo(x + xx * V.z, y + sh) }
+      for (const yy of [mt, d.h - mb]) { c.moveTo(x, y + yy * V.z); c.lineTo(x + sw, y + yy * V.z) }
+      c.stroke();
+      c.setLineDash([]);
       c.restore();
+    }
+
     }
     if (G?.m === 'selectbox' && G.p0 && G.p1) {
       const p0 = scr(G.p0), p1 = scr(G.p1), x = Math.min(p0.x, p1.x), y = Math.min(p0.y, p1.y), w = Math.abs(p1.x - p0.x), h = Math.abs(p1.y - p0.y);
@@ -305,10 +293,10 @@
   /* ---------- pointeur ---------- */
   const PT = new Map(); let G = null;
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
-  function snapMove(o) {
+  function snapMove(o, ignore = null) {
     const d = E.doc, th = 18 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o), mx = d.w * .05, my = d.h * .05;
     const X = [si * d.w, si * d.w + mx, si * d.w + d.w / 2, (si + 1) * d.w - mx, (si + 1) * d.w], Y = [0, my, d.h / 2, d.h - my, d.h];
-    const peers = d.objs.filter(q => q !== o && !q.hid && slideOf(q) === si);
+    const peers = d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid && slideOf(q) === si);
     E.guides = [];
     for (const q of peers) { const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
     const cx0 = (bx.l + bx.r) / 2, cy0 = (bx.t + bx.b) / 2;
@@ -396,7 +384,7 @@
       }
     } else lastHitCycle = null;
     clearTimeout(lpTimer);
-    if (t && e.pointerType === 'touch' && !E.multi) lpTimer = setTimeout(() => { if (G && !G.moved && PT.size === 1) { if (E.sel !== t.id) { E.sel = null; E.ms = [] } E.multi = true; toggleMulti(t); A.buzz?.(25); A.toast('Sélection multiple : encadre les éléments ou touche-les pour les ajouter.'); G = { m: 'dead' } } }, 480);
+    if (t && e.pointerType === 'touch' && !E.multi) lpTimer = setTimeout(() => { if (G && !G.moved && PT.size === 1) { if (E.sel !== t.id) { E.sel = null; E.ms = [] } E.multi = true; toggleMulti(t); A.buzz?.(25);  G = { m: 'dead' } } }, 480);
     if (t && (e.shiftKey || E.multi)) { if (e.pointerType === 'mouse') { toggleMulti(t); G = { m: 'dead' }; return } G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tapMulti: t }; return }
     if (t && isMulti() && E.ms.includes(t.id) && !E.multi) { const list = selSet(); G = { m: 'mmove', list, o0s: list.map(clone), p0: p, lp, moved: false }; return }
     if (e.altKey && hs.length > 1 && o) { const k = hs.indexOf(o); t = hs[(k + 1) % hs.length] }
@@ -457,7 +445,18 @@
       o.ox = g.ex > 0 ? clamp(G.ox - 2 * lx / g.ex, -1, 1) : 0; o.oy = g.ey > 0 ? clamp(G.oy - 2 * ly / g.ey, -1, 1) : 0; draw(); return;
     }
     const p = toDoc(lp.x, lp.y), o = G.o, o0 = G.o0;
-    if (G.m === 'mmove') { if (!G.moved) return; G.list.forEach((m, i) => { if (m.lk) return; m.x = G.o0s[i].x + p.x - G.p0.x; m.y = G.o0s[i].y + p.y - G.p0.y }); draw(); return }
+    if (G.m === 'mmove') {
+      if (!G.moved) return;
+      G.list.forEach((m, i) => { if (m.lk) return; m.x = G.o0s[i].x + p.x - G.p0.x; m.y = G.o0s[i].y + p.y - G.p0.y });
+      const movable = G.list.filter(m => !m.lk);
+      if (movable.length && !e.altKey) {
+        const b = selBox(movable), virtual = { x:b.l, y:b.t, w:b.r-b.l, h:b.b-b.t, r:0, t:'shape' };
+        snapMove(virtual, new Set(G.list));
+        const dx = virtual.x - b.l, dy = virtual.y - b.t;
+        if (dx || dy) movable.forEach(m => { m.x += dx; m.y += dy });
+      } else E.guides = [];
+      draw(); return;
+    }
     if (G.m === 'move') { if (!G.moved || o.lk) return; o.x = o0.x + p.x - G.p0.x; o.y = o0.y + p.y - G.p0.y; if (!e.altKey) snapMove(o); draw(); return }
     if (G.m === 'rot') { let a = Math.atan2(p.y - (o.y + o.h / 2), p.x - (o.x + o.w / 2)) * 180 / Math.PI + 90; a = ((a + 540) % 360) - 180; const sn = Math.round(a / 15) * 15; if (Math.abs(a - sn) < 3) a = sn; o.r = Math.round(a * 10) / 10; draw(); return }
     const a = (o0.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), vx = p.x - G.fix.x, vy = p.y - G.fix.y, lx = vx * c + vy * s, ly = -vx * s + vy * c;
@@ -1142,7 +1141,7 @@
     if (a === 'group') groupSel(); if (a === 'disth') distribute('h'); if (a === 'distv') distribute('v');
     if (a === 'copystyle') copyStyle(); if (a === 'pastestyle') pasteStyle();
     if (a === 'flipx' || a === 'flipy') { const k = a === 'flipx' ? 'fx' : 'fy'; selSet().forEach(m => m[k] = !m[k]); commit(); draw() }
-    if (a === 'multi') { E.multi = true; E.ms = E.sel ? [E.sel] : []; if (A.isMobile()) { E.msheet = false } A.toast('Glisse sur une zone vide pour encadrer les éléments, ou touche-les pour les ajouter.'); refreshAll() }
+    if (a === 'multi') { E.multi = true; E.ms = E.sel ? [E.sel] : []; if (A.isMobile()) { E.msheet = false }  refreshAll() }
     if (a === 'cutout') cutout(o);
     if (a === 'palette') showPalette(o);
     if (a === 'savestyle') saveStyle();
