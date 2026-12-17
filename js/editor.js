@@ -460,8 +460,9 @@
         takeY(after - bx.t, after, { gapY: { a:bottom.b, b:after, c:top.b, d:bottom.t, x:(Math.max(bx.l,top.l,bottom.l)+Math.min(bx.r,top.r,bottom.r))/2 } });
       }
     }
-    if (dx != null) { o.x += dx; E.guides.push({ x:gx, center:centerX }); if (gapX) E.guides.push(gapX) }
-    if (dy != null) { o.y += dy; E.guides.push({ y:gy, center:centerY }); if (gapY) E.guides.push(gapY) }
+    // Alignment guides are references only: they never alter the user's coordinates.
+    if (dx != null) { E.guides.push({ x:gx, center:centerX }); if (gapX) E.guides.push(gapX) }
+    if (dy != null) { E.guides.push({ y:gy, center:centerY }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
   let lastZoomPoint = null;
