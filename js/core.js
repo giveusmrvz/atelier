@@ -158,8 +158,9 @@ window.A = window.A || {};
         if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
         const k = key(r.kind, r.id, userId); seen.add(k);
         if (queued.has(k)) continue; // une modification locale attend d'être envoyée : elle gagne
-        const loc = await IDB.get('items', k);
-        if (!loc || (r.data.up || 0) >= (loc.data.up || 0)) await IDB.put('items', { k, kind: r.kind, data: r.data });
+        // Queues protect local edits. When there is no queued local write,
+        // the cloud copy is authoritative; client clocks are not comparable.
+        await IDB.put('items', { k, kind: r.kind, data: r.data });
       }
       // éléments supprimés sur un autre appareil, après récupération complète de toutes les pages
       for (const r of await IDB.all('items')) {
