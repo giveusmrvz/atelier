@@ -82,6 +82,7 @@
 
   /* ---------- ouverture et fermeture ---------- */
   A.openProject = async id => {
+    if (anim) { cancelAnimationFrame(anim); anim = 0 }
     const p = S.projects.find(x => x.id === id); if (!p || p.del) { location.hash = ''; return }
     const d = clone(p);
     d.objs.forEach(o => { if (o.t === 'img' && o.path && !o.mid) o.mid = o.path }); // compat
@@ -92,7 +93,7 @@
     setView(isDesign() ? 'slide' : (A.isMobile() ? 'slide' : E.view), true); resize(); fit(); refreshAll(); renderThumbs();
     try { const vs = (await Store.listVersions(id)).sort((a, b) => b.at - a.at), cur = JSON.stringify(stripDoc(E.doc)); if (!vs.length || vs[0].data !== cur) await addVersion('Ouverture du projet') } catch (e) { }
   };
-  A.closeEditor = () => { save(); E.doc = null; E.crop = false; $('#ed').hidden = true; $('#home').hidden = false; A.closePop(); A.renderHome(true) };
+  A.closeEditor = () => { if (anim) { cancelAnimationFrame(anim); anim = 0 } save(); E.doc = null; E.crop = false; $('#ed').hidden = true; $('#home').hidden = false; A.closePop(); A.renderHome(true) };
   $('#backBtn').onclick = () => { location.hash = '' };
   $('#pname').onchange = e => { E.doc.name = e.target.value.trim() || 'Carrousel sans titre'; markDirty() };
   $('#undoBtn').onclick = undo; $('#redoBtn').onclick = redo;
@@ -203,6 +204,7 @@
   let CHK = null;
   const checker = c => { if (!CHK) { const n = document.createElement('canvas'); n.width = n.height = 32; const g = n.getContext('2d'); g.fillStyle = '#2B2824'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#3A3631'; g.fillRect(0, 0, 16, 16); g.fillRect(16, 16, 16, 16); CHK = n } const p = c.createPattern(CHK, 'repeat'); p.setTransform?.(new DOMMatrix().scale(1 / V.z)); return p };
   function paint() {
+    if (!E.doc) return;
     const d = E.doc, c = cx, TW = d.w * d.n;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
     const k = DPR * V.z; c.setTransform(k, 0, 0, k, DPR * V.x, DPR * V.y); A.setRK(k);
@@ -670,7 +672,7 @@
     else if (G.m === 'crop') { if (G.moved) commit(); else if (!hits(toDoc(local(e).x, local(e).y)).includes(G.o)) endCrop() }
     else if (G.m === 'move' && !G.moved) {
       const o = G.o;
-      if (G.dbl) { if (o.t === 'text') focusText(); else if (o.t === 'img' && o.mid) startCrop() }
+      if (G.dbl && o.t === 'text') focusText();
       else if (G.wasSel) { E.sel = null; E.ms = []; E.multi = false; E.panel = null; E.crop = false; refreshAll() }
       else if (o.t === 'img' && !o.mid) pickInto(o);
     }
