@@ -115,8 +115,20 @@
   $('#snNext').onclick = () => goSlide(E.cur + 1);
 
   /* ---------- dessin ---------- */
-  function resize() { const r = cv.getBoundingClientRect(); DPR = Math.min(devicePixelRatio || 1, 2); cv.width = Math.max(1, Math.round(r.width * DPR)); cv.height = Math.max(1, Math.round(r.height * DPR)); draw() }
-  const ro = new ResizeObserver(() => { if (E.doc) { resize(); if (E.view === 'slide') goSlide(E.cur, false) } }); ro.observe(cv);
+  let lastCanvasSize = { w:cv.clientWidth, h:cv.clientHeight };
+  function resize(preserveFocus = true) {
+    const r = cv.getBoundingClientRect(), w = cv.clientWidth, h = cv.clientHeight;
+    const focus = preserveFocus && E.doc && V.z > 0
+      ? toDoc(lastCanvasSize.w / 2, lastCanvasSize.h / 2)
+      : null;
+    DPR = Math.min(devicePixelRatio || 1, 2);
+    cv.width = Math.max(1, Math.round(r.width * DPR));
+    cv.height = Math.max(1, Math.round(r.height * DPR));
+    if (focus) { V.x = w / 2 - focus.x * V.z; V.y = h / 2 - focus.y * V.z }
+    lastCanvasSize = { w, h };
+    draw();
+  }
+  const ro = new ResizeObserver(() => { if (E.doc) resize(true) }); ro.observe(cv);
   const area = () => {
     const W = cv.clientWidth, H = cv.clientHeight, m = A.isMobile();
     const top = m ? 120 : 88, bot = m ? (isDesign() ? 110 : 170) : (isDesign() ? 40 : 104), left = m ? 12 : 92, right = m ? 12 : (E.panel === 'layers' ? 456 : (selObj() || E.panel ? 332 : 92));
