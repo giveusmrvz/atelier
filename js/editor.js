@@ -200,21 +200,21 @@
     return { x, y };
   }
   // Keeps the same source-image point beneath the anchor while zooming or panning.
-  function setImageZoomAt(o, im, fromDoc, toDoc, zoom, base = o) {
+  function setImageZoomAt(o, im, fromDoc, toDoc, zoom, base = o, rotation = base?.r || 0) {
     if (!o || !im) return;
     const z0 = Math.max(1, base.z || 1), r0 = base.r || 0;
     const initial = { ...o, z: z0, ox: base.ox || 0, oy: base.oy || 0, r: r0 };
     const g0 = A.imgDraw(initial, im), scale0 = g0.iw / im.width;
     const local0 = imageLocalPoint(initial, fromDoc, r0);
     const u = (local0.x - g0.dx) / scale0, v = (local0.y - g0.dy) / scale0;
-    const target = { ...initial, z: clamp(zoom, 1, 100), ox: 0, oy: 0 };
+    const target = { ...initial, z: clamp(zoom, 1, 100), r: rotation, ox: 0, oy: 0 };
     const g1 = A.imgDraw(target, im), scale1 = g1.iw / im.width;
     const local1 = imageLocalPoint(target, toDoc, target.r);
     const dx = local1.x - u * scale1, dy = local1.y - v * scale1;
     const ox = g1.ex > 0 ? clamp(-2 * (dx + o.w / 2 + g1.ex / 2) / g1.ex, -1, 1) : 0;
     const oy = g1.ey > 0 ? clamp(-2 * (dy + o.h / 2 + g1.ey / 2) / g1.ey, -1, 1) : 0;
-    if (o._bg) Object.assign(E.doc.bg, { z:target.z, ox, oy });
-    else Object.assign(o, { z:target.z, ox, oy });
+    if (o._bg) Object.assign(E.doc.bg, { z:target.z, ox, oy, r:target.r });
+    else Object.assign(o, { z:target.z, ox, oy, r:target.r });
   }
   let raf = 0, dragRenderCache = null, dragRenderSurface = null;
   function draw() { if (!E.doc || raf) return; raf = requestAnimationFrame(() => { raf = 0; paint() }) }
@@ -250,7 +250,7 @@
     const d = E.doc, c = cx, TW = d.w * d.n;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
     const k = DPR * V.z; c.setTransform(k, 0, 0, k, DPR * V.x, DPR * V.y); A.setRK(k);
-    const moving = !!anim || (G && ['move','mmove','res','w','rot','crop','bgmove','bgzoom','bgrot','bgselect','pan','swipe','pinch','nativeTouchPinch','pinchobj','pinchcrop','pinchbg'].includes(G.m));
+    const moving = !!anim || (G && ['move','mmove','res','w','rot','crop','bgmove','bgzoom','bgrot','bgselect','pan','swipe','pinch','nativeTouchPinch','nativeTouchBg','pinchobj','pinchcrop','pinchbg'].includes(G.m));
     c.imageSmoothingQuality = moving ? 'medium' : 'high';
     const R = 14 / V.z, slide = E.view === 'slide';
     const viewport = { l:(-V.x)/V.z-28, t:(-V.y)/V.z-28, r:(cv.clientWidth-V.x)/V.z+28, b:(cv.clientHeight-V.y)/V.z+28 };
@@ -834,25 +834,41 @@
     e.preventDefault(); clearTimeout(lpTimer);
     const a = touchPoint(e.touches[0]), b = touchPoint(e.touches[1]);
     const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }, distance = Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
-    const o = selObj(), crop = !!(E.crop && o?.t === 'img' && o.mid);
+    const selected = selObj(), crop = !!(E.crop && selected?.t === 'img' && selected.mid);
+    const bg = !crop && E.bgSelected && E.doc.bg?.type === 'img' ? bgFrame() : null;
+    const base = crop
+      ? { z:selected.z||1, ox:selected.ox||0, oy:selected.oy||0, r:selected.r||0 }
+      : bg ? { ...E.doc.bg } : null;
+    const mode = crop ? 'crop' : bg ? 'background' : 'canvas';
+    const angle0 = Math.atan2(b.y-a.y,b.x-a.x);
     touchPinch = {
-      crop, o:crop?o:null, z0:crop?(o.z||1):V.z,
-      ox0:crop?(o.ox||0):0, oy0:crop?(o.oy||0):0, r0:crop?(o.r||0):0,
-      d0:distance, anchorDoc:toDoc(mid.x,mid.y)
+      mode, o:crop?selected:bg, base,
+      z0:mode==='canvas'?V.z:(base.z||1),
+      ox0:base?.ox||0, oy0:base?.oy||0, r0:base?.r||0,
+      d0:distance, anchorDoc:toDoc(mid.x,mid.y), angle0
     };
-    lastPinchFocus = { doc:touchPinch.anchorDoc, screen:mid };
-    G = { m:'nativeTouchPinch' }; E.guides = [];
+    if (mode === 'canvas') lastPinchFocus = { doc:touchPinch.anchorDoc, screen:mid };
+    else lastPinchFocus = null;
+    G = { m:mode==='background'?'nativeTouchBg':'nativeTouchPinch' };
+    E.guides = [];
   };
   const moveTouchPinch = e => {
     if (!touchPinch || e.touches.length < 2) return;
     e.preventDefault();
     const a = touchPoint(e.touches[0]), b = touchPoint(e.touches[1]);
     const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }, distance = Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
-    lastPinchFocus = { doc:touchPinch.anchorDoc, screen:mid };
-    const z = clamp(touchPinch.z0 * distance / touchPinch.d0, touchPinch.crop ? 1 : .03, 100);
-    if (touchPinch.crop) {
-      const o = touchPinch.o, im = A.prevImg(o.mid);
-      if (im) setImageZoomAt(o,im,touchPinch.anchorDoc,toDoc(mid.x,mid.y),z,{z:touchPinch.z0,ox:touchPinch.ox0,oy:touchPinch.oy0,r:touchPinch.r0});
+    const z = clamp(touchPinch.z0 * distance / touchPinch.d0, touchPinch.mode==='canvas' ? .03 : 1, 100);
+    if (touchPinch.mode === 'crop' || touchPinch.mode === 'background') {
+      const o = touchPinch.o, im = A.prevImg(touchPinch.mode==='background' ? touchPinch.base.mid : o.mid);
+      if (im) {
+        let rotation = touchPinch.r0;
+        if (touchPinch.mode === 'background') {
+          const angle = Math.atan2(b.y-a.y,b.x-a.x);
+          const delta = Math.atan2(Math.sin(angle-touchPinch.angle0),Math.cos(angle-touchPinch.angle0));
+          rotation = touchPinch.r0 + delta * 180 / Math.PI;
+        }
+        setImageZoomAt(o,im,touchPinch.anchorDoc,toDoc(mid.x,mid.y),z,touchPinch.base,rotation);
+      }
     } else {
       V.x = mid.x - touchPinch.anchorDoc.x * z;
       V.y = mid.y - touchPinch.anchorDoc.y * z;
@@ -860,12 +876,12 @@
     }
     draw();
   };
-  const endTouchPinch = e => {
+    const endTouchPinch = e => {
     if (!touchPinch || (e.type !== 'touchcancel' && e.touches.length >= 2)) return;
     clearTimeout(lpTimer);
-    const wasCrop = touchPinch.crop;
+    const shouldCommit = touchPinch.mode === 'crop' || touchPinch.mode === 'background';
     touchPinch = null; PT.clear(); G = null; E.guides = []; E.dimGuides = null;
-    if (wasCrop) { commit(); renderInsp() }
+    if (shouldCommit) { commit(); renderInsp() }
     draw();
   };
   cv.addEventListener('touchstart',startTouchPinch,{passive:false});
