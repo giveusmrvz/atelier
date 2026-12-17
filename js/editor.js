@@ -464,7 +464,7 @@
   }
   function snapMove(o, ignore = null, cache = null) {
     // Accrochage léger : 14 px à l'écran. En poursuivant le geste au-delà, on sort du guide.
-    const d = E.doc, th = 14 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
+    const d = E.doc, th = 22 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
     const cached = cache?.get?.(si);
     const data = cached || (() => {
       const peers = d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid && slideOf(q) === si).map(q => ({ q, b:aabb(q) }));
@@ -1438,7 +1438,7 @@
       const image = selObj(), im = image?.t === 'img' && image.mid ? A.prevImg(image.mid) : null;
       if (image && im) { const p = zoomFocusIn(image); setImageZoomAt(image, im, p, p, v, { z:image.z||1, ox:image.ox||0, oy:image.oy||0, r:image.r||0 }); return }
     }
-    if (k === 'doc.grain') { d.grain = v; return } if (k === 'docGrid') { E.grid = v; draw(); return }
+    if (k === 'doc.grain') { delete d.grain; return } if (k === 'docGrid') { E.grid = v; draw(); return }
     const o = selObj(); if (!o) return;
     if (k.startsWith('adj.')) { o.adj = { ...(o.adj || {}), [k.slice(4)]: v }; return }
     if (k === 'hlOn') { o.hl = v ? (o.hl || '#A68BFF') : ''; return }
