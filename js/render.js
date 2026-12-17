@@ -176,6 +176,7 @@
     return { iw, ih, ex, ey, dx: -o.w / 2 - ex / 2 - (o.ox || 0) * ex / 2, dy: -o.h / 2 - ey / 2 - (o.oy || 0) * ey / 2 };
   };
   const BLUR = new Map();
+  const FADE_CACHE = new WeakMap();
   const blurred = (key, im, amt) => {
     const k = key + '|' + amt + '|' + im.width; let r = BLUR.get(k); if (r) return r;
     const f = 1 + amt / 3, w = Math.max(2, Math.round(im.width / f)), h = Math.max(2, Math.round(im.height / f));
@@ -211,8 +212,16 @@
         const g = A.imgDraw(o, im);
         if (o.fade) {
           const T0 = c.getTransform(), k = Math.min(2048 / Math.max(o.w, o.h), Math.max(.05, Math.hypot(T0.a, T0.b)));
-          const tc = document.createElement('canvas'); tc.width = Math.max(1, Math.round(o.w * k)); tc.height = Math.max(1, Math.round(o.h * k));
-          const g2 = tc.getContext('2d'); g2.scale(k, k); g2.translate(o.w / 2, o.h / 2); g2.drawImage(im, g.dx, g.dy, g.iw, g.ih); fadeMask(g2, o);
+          // The local fade composite is independent of position and rotation.
+          // Reuse it across drag frames, invalidating only when image/effect/size changes.
+          const kKey = Math.round(k * 10) / 10;
+          const key = [o.mid, im.width, im.height, Math.round(o.w * 100) / 100, Math.round(o.h * 100) / 100, o.z || 1, o.ox || 0, o.oy || 0, o.fade, o.fdir || 'b', A.adjKey(o.adj), o.blur || 0, opt.full ? 1 : 0, kKey].join('|');
+          let cached = FADE_CACHE.get(o), tc = cached?.key === key && cached.image === im ? cached.canvas : null;
+          if (!tc) {
+            tc = document.createElement('canvas'); tc.width = Math.max(1, Math.round(o.w * k)); tc.height = Math.max(1, Math.round(o.h * k));
+            const g2 = tc.getContext('2d'); g2.scale(k, k); g2.translate(o.w / 2, o.h / 2); g2.drawImage(im, g.dx, g.dy, g.iw, g.ih); fadeMask(g2, o);
+            FADE_CACHE.set(o, { key, image: im, canvas: tc });
+          }
           c.drawImage(tc, x, y, o.w, o.h);
         } else c.drawImage(im, g.dx, g.dy, g.iw, g.ih);
         if (o.adj && o.adj.v) { const rg = c.createRadialGradient(0, 0, Math.min(o.w, o.h) * 0.25, 0, 0, Math.hypot(o.w, o.h) / 2); rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(1, `rgba(0,0,0,${o.adj.v / 100 * 0.75})`); c.fillStyle = rg; c.fillRect(x, y, o.w, o.h) }
