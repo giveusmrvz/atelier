@@ -235,7 +235,7 @@
     const d = E.doc, c = cx, TW = d.w * d.n;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
     const k = DPR * V.z; c.setTransform(k, 0, 0, k, DPR * V.x, DPR * V.y); A.setRK(k);
-    const moving = G && ['move','mmove','res','w','rot','crop','bgmove','bgzoom','bgrot','bgselect','pan','swipe','pinch','pinchobj','pinchcrop','pinchbg'].includes(G.m);
+    const moving = G && ['move','mmove','res','w','rot','crop','bgmove','bgzoom','bgrot','bgselect','pan','swipe','pinch','nativeTouchPinch','pinchobj','pinchcrop','pinchbg'].includes(G.m);
     c.imageSmoothingQuality = moving ? 'medium' : 'high';
     const R = 14 / V.z, slide = E.view === 'slide';
     const viewport = { l:(-V.x)/V.z-28, t:(-V.y)/V.z-28, r:(cv.clientWidth-V.x)/V.z+28, b:(cv.clientHeight-V.y)/V.z+28 };
