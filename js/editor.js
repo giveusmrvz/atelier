@@ -147,6 +147,29 @@
   const zoomAt = (px, py, f) => { const z = clamp(V.z * f, .03, 100); V.x = px - (px - V.x) * z / V.z; V.y = py - (py - V.y) * z / V.z; V.z = z; draw(); updZoom() };
   const toDoc = (px, py) => ({ x: (px - V.x) / V.z, y: (py - V.y) / V.z });
   const scr = p => ({ x: V.x + p.x * V.z, y: V.y + p.y * V.z });
+  function imageLocalPoint(o, point, rotation = o.r || 0) {
+    const dx = point.x - (o.x + o.w / 2), dy = point.y - (o.y + o.h / 2), a = rotation * Math.PI / 180;
+    let x = dx * Math.cos(a) + dy * Math.sin(a), y = -dx * Math.sin(a) + dy * Math.cos(a);
+    if (o.fx) x = -x; if (o.fy) y = -y;
+    return { x, y };
+  }
+  // Keeps the same source-image point beneath the anchor while zooming or panning.
+  function setImageZoomAt(o, im, fromDoc, toDoc, zoom, base = o) {
+    if (!o || !im) return;
+    const z0 = Math.max(1, base.z || 1), r0 = base.r || 0;
+    const initial = { ...o, z: z0, ox: base.ox || 0, oy: base.oy || 0, r: r0 };
+    const g0 = A.imgDraw(initial, im), scale0 = g0.iw / im.width;
+    const local0 = imageLocalPoint(initial, fromDoc, r0);
+    const u = (local0.x - g0.dx) / scale0, v = (local0.y - g0.dy) / scale0;
+    const target = { ...initial, z: clamp(zoom, 1, 100), ox: 0, oy: 0 };
+    const g1 = A.imgDraw(target, im), scale1 = g1.iw / im.width;
+    const local1 = imageLocalPoint(target, toDoc, target.r);
+    const dx = local1.x - u * scale1, dy = local1.y - v * scale1;
+    const ox = g1.ex > 0 ? clamp(-2 * (dx + o.w / 2 + g1.ex / 2) / g1.ex, -1, 1) : 0;
+    const oy = g1.ey > 0 ? clamp(-2 * (dy + o.h / 2 + g1.ey / 2) / g1.ey, -1, 1) : 0;
+    if (o._bg) Object.assign(E.doc.bg, { z:target.z, ox, oy });
+    else Object.assign(o, { z:target.z, ox, oy });
+  }
   let raf = 0;
   function draw() { if (!E.doc || raf) return; raf = requestAnimationFrame(() => { raf = 0; paint() }) }
   A.draw = draw;
@@ -358,8 +381,9 @@
       const [a, b] = [...PT.values()]; if (G && G.moved && G.m !== 'pan' && G.m !== 'swipe') commit();
       const mid = toDoc((a.x + b.x) / 2, (a.y + b.y) / 2);
       if (isMulti() && !E.crop) { const list = selSet().filter(x => !x.lk), hh = [...hits(mid), ...hits(toDoc(a.x, a.y)), ...hits(toDoc(b.x, b.y))]; if (list.some(x => hh.includes(x))) { const bx = selBox(list); G = { m: 'pinchobj', list, o0s: list.map(clone), d0: Math.hypot(a.x - b.x, a.y - b.y), cx: (bx.l + bx.r) / 2, cy: (bx.t + bx.b) / 2 }; E.guides = []; return } }
-      const o = selObj(), onSel = o && !o.lk && !o.hid && (hits(mid).includes(o) || hits(toDoc(a.x, a.y)).includes(o) || hits(toDoc(b.x, b.y)).includes(o));
-      G = E.crop && o ? { m: 'pinchcrop', o, z0: o.z || 1, d0: Math.hypot(a.x - b.x, a.y - b.y) } : onSel ? { m: 'pinchobj', o, o0: clone(o), d0: Math.hypot(a.x - b.x, a.y - b.y), a0: Math.atan2(b.y - a.y, b.x - a.x) } : { m: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y), z0: V.z, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, vx: V.x, vy: V.y };
+      const o = selObj(), distance = Math.hypot(a.x - b.x, a.y - b.y), midScreen = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, midDoc = toDoc(midScreen.x, midScreen.y);
+      const onSel = o && !o.lk && !o.hid && (hits(mid).includes(o) || hits(toDoc(a.x, a.y)).includes(o) || hits(toDoc(b.x, b.y)).includes(o));
+      G = E.crop && o ? { m: 'pinchcrop', o, z0: o.z || 1, ox0:o.ox||0, oy0:o.oy||0, r0:o.r||0, anchorDoc:midDoc, d0:distance } : onSel ? { m: 'pinchobj', o, o0: clone(o), d0: distance, a0: Math.atan2(b.y - a.y, b.x - a.x) } : { m: 'pinch', d0: distance, z0: V.z, mid: midScreen, vx: V.x, vy: V.y };
       E.guides = []; return;
     }
     if (PT.size > 2) return;
@@ -429,7 +453,11 @@
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp); if (G.m === 'dead') return;
     if (G.m === 'pinch' || G.m === 'pinchcrop' || G.m === 'pinchobj') {
       if (PT.size < 2) return; const [a, b] = [...PT.values()], dd = Math.hypot(a.x - b.x, a.y - b.y);
-      if (G.m === 'pinchcrop') { G.o.z = clamp(G.z0 * dd / G.d0, 1, 100); draw(); return }
+      if (G.m === 'pinchcrop') {
+        const im = A.prevImg(G.o.mid), mid = toDoc((a.x + b.x) / 2, (a.y + b.y) / 2);
+        setImageZoomAt(G.o, im, G.anchorDoc, mid, G.z0 * dd / G.d0, { z:G.z0, ox:G.ox0, oy:G.oy0, r:G.r0 });
+        draw(); return;
+      }
       if (G.m === 'pinchobj' && G.list) {
         const k = Math.max(.08, dd / G.d0), cx0 = G.cx, cy0 = G.cy;
         G.list.forEach((o, i) => { const o0 = G.o0s[i]; o.w = o0.w * k; o.h = o0.h * k; if (o.t === 'text') o.fs = Math.max(6, o0.fs * k); const ccx = cx0 + (o0.x + o0.w / 2 - cx0) * k, ccy = cy0 + (o0.y + o0.h / 2 - cy0) * k; o.x = ccx - o.w / 2; o.y = ccy - o.h / 2 });
@@ -563,7 +591,7 @@
   cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
   cv.addEventListener('wheel', e => {
     e.preventDefault(); const lp = local(e);
-    if (e.ctrlKey || e.metaKey) { if (E.crop && selObj()) { const o = selObj(); o.z = clamp((o.z || 1) * Math.exp(-e.deltaY * .01), 1, 100); draw(); clearTimeout(wheelT); wheelT = setTimeout(() => { commit(); renderInsp() }, 300); return } zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return }
+    if (e.ctrlKey || e.metaKey) { if (E.crop && selObj()) { const o = selObj(), im = A.prevImg(o.mid), anchor = toDoc(lp.x, lp.y), base = { z:o.z||1, ox:o.ox||0, oy:o.oy||0, r:o.r||0 }; setImageZoomAt(o, im, anchor, anchor, base.z * Math.exp(-e.deltaY * .01), base); draw(); clearTimeout(wheelT); wheelT = setTimeout(() => { commit(); renderInsp() }, 300); return } zoomAt(lp.x, lp.y, Math.exp(-e.deltaY * .01)); return }
     if (E.view === 'slide') { wheelAcc += e.deltaX || (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : 0); clearTimeout(wheelT); wheelT = setTimeout(() => { if (wheelAcc > 40) goSlide(E.cur + 1); else if (wheelAcc < -40) goSlide(E.cur - 1); wheelAcc = 0 }, 80); return }
     const big = Math.abs(e.deltaY) > Math.abs(e.deltaX); V.x -= big && !e.shiftKey ? e.deltaY : e.deltaX; if (e.shiftKey) V.y -= e.deltaY; draw();
   }, { passive: false });
