@@ -211,11 +211,10 @@
         if (o.blur) im = blurred(o.mid + A.adjKey(o.adj) + (opt.full ? '#f' : ''), im, o.blur);
         const g = A.imgDraw(o, im);
         if (o.fade) {
-          const T0 = c.getTransform(), k = Math.min(2048 / Math.max(o.w, o.h), Math.max(.05, Math.hypot(T0.a, T0.b)));
-          // The local fade composite is independent of position and rotation.
-          // Reuse it across drag frames, invalidating only when image/effect/size changes.
-          const kKey = Math.round(k * 10) / 10;
-          const key = [o.mid, im.width, im.height, Math.round(o.w * 100) / 100, Math.round(o.h * 100) / 100, o.z || 1, o.ox || 0, o.oy || 0, o.fade, o.fdir || 'b', A.adjKey(o.adj), o.blur || 0, opt.full ? 1 : 0, kKey].join('|');
+          // Build the local fade composite at a stable document-space resolution.
+          // Canvas zoom and pan must not invalidate this cache on every gesture frame.
+          const k = Math.min(2048 / Math.max(o.w, o.h), 2);
+          const key = [o.mid, im.width, im.height, Math.round(o.w * 100) / 100, Math.round(o.h * 100) / 100, o.z || 1, o.ox || 0, o.oy || 0, o.fade, o.fdir || 'b', A.adjKey(o.adj), o.blur || 0, opt.full ? 1 : 0].join('|');
           let cached = FADE_CACHE.get(o), tc = cached?.key === key && cached.image === im ? cached.canvas : null;
           if (!tc) {
             tc = document.createElement('canvas'); tc.width = Math.max(1, Math.round(o.w * k)); tc.height = Math.max(1, Math.round(o.h * k));
