@@ -463,7 +463,8 @@
     return bySlide;
   }
   function snapMove(o, ignore = null, cache = null) {
-    const d = E.doc, th = 18 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
+    // Accrochage léger : 14 px à l'écran. En poursuivant le geste au-delà, on sort du guide.
+    const d = E.doc, th = 14 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
     const cached = cache?.get?.(si);
     const data = cached || (() => {
       const peers = d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid && slideOf(q) === si).map(q => ({ q, b:aabb(q) }));
@@ -514,9 +515,10 @@
         takeY(after - bx.t, after, { gapY: { a:bottom.b, b:after, c:top.b, d:bottom.t, x:(Math.max(bx.l,top.l,bottom.l)+Math.min(bx.r,top.r,bottom.r))/2 } });
       }
     }
-    // Alignment guides are references only: they never alter the user's coordinates.
-    if (dx != null) { E.guides.push({ x:gx, center:centerX }); if (gapX) E.guides.push(gapX) }
-    if (dy != null) { E.guides.push({ y:gy, center:centerY }); if (gapY) E.guides.push(gapY) }
+    // A guide gently attracts the element while it is inside the short snap radius.
+    // Continuing the drag beyond that radius releases it, so placement is never locked.
+    if (dx != null) { o.x += dx; E.guides.push({ x:gx, center:centerX }); if (gapX) E.guides.push(gapX) }
+    if (dy != null) { o.y += dy; E.guides.push({ y:gy, center:centerY }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
   let touchPinch = null;
@@ -705,13 +707,15 @@
       if (!G.moved) return;
       G.list.forEach((m, i) => { if (m.lk) return; m.x = G.o0s[i].x + p.x - G.p0.x; m.y = G.o0s[i].y + p.y - G.p0.y });
       const movable = G.list.filter(m => !m.lk);
-      if (movable.length) {
+      if (movable.length && !e.altKey) {
         const b = selBox(movable), virtual = { x:b.l, y:b.t, w:b.r-b.l, h:b.b-b.t, r:0, t:'shape' };
         snapMove(virtual, new Set(G.list), G.snapCache);
+        const dx = virtual.x - b.l, dy = virtual.y - b.t;
+        if (dx || dy) movable.forEach(m => { m.x += dx; m.y += dy });
       } else E.guides = [];
       draw(); return;
     }
-    if (G.m === 'move') { if (!G.moved || o.lk) return; o.x = o0.x + p.x - G.p0.x; o.y = o0.y + p.y - G.p0.y; snapMove(o, null, G.snapCache); draw(); return }
+    if (G.m === 'move') { if (!G.moved || o.lk) return; o.x = o0.x + p.x - G.p0.x; o.y = o0.y + p.y - G.p0.y; if (e.altKey) E.guides = []; else snapMove(o, null, G.snapCache); draw(); return }
     if (G.m === 'rot') { let a = Math.atan2(p.y - (o.y + o.h / 2), p.x - (o.x + o.w / 2)) * 180 / Math.PI + 90; a = ((a + 540) % 360) - 180; const sn = Math.round(a / 15) * 15; if (Math.abs(a - sn) < 3) a = sn; o.r = Math.round(a * 10) / 10; draw(); return }
     const a = (o0.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), vx = p.x - G.fix.x, vy = p.y - G.fix.y, lx = vx * c + vy * s, ly = -vx * s + vy * c;
     if (G.m === 'w') { const w = Math.max(40, lx), ncx = G.fix.x + c * w / 2, ncy = G.fix.y + s * w / 2; o.w = w; o.x = ncx - w / 2; o.y = ncy - o.h / 2; draw(); return }
