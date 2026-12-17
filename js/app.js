@@ -79,8 +79,8 @@
   }
 
   let cloudRefresh = null;
-  const collectionStamp = rows => (rows || []).map(x => String(x.id) + ':' + String(x.up || 0) + ':' + (x.del ? '1' : '0')).sort().join('|');
-  const projectContentStamp = p => { const copy = A.clone(p); delete copy.up; delete copy.thumb; return JSON.stringify(copy) };
+  const collectionStamp = rows => (rows || []).map(x => String(x.id) + ':' + String(x.up || 0) + ':' + (x.del ? '1' : '0') + ':' + String(x.thumbVersion || 0)).sort().join('|');
+  const projectContentStamp = p => { const copy = A.clone(p); delete copy.up; delete copy.thumb; delete copy.thumbVersion; return JSON.stringify(copy) };
   A.refreshCloud = async ({ quiet = true } = {}) => {
     const userId = S.user?.id;
     if (!userId || !S.online || !started || document.visibilityState === 'hidden') return { skipped:true };
