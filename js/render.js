@@ -297,13 +297,18 @@
     };
     if (!A.isClassic(d)) {
       if (bg) A.paintBg(c, d, 0, 0, get);
-      for (const o of d.objs) if (visible(o)) A.paintObj(c, o, get, opt);
+      for (const o of d.objs) {
+        if (!visible(o)) continue;
+        if (opt && opt.excludeSlide != null) { const left = opt.excludeSlide * d.w, right = left + d.w, b = { l:o.x, r:o.x+o.w }; if (b.l >= left && b.r <= right) continue }
+        A.paintObj(c, o, get, opt);
+      }
       if (bg) paintGrain(c, d, 0, d.w * d.n);
       return;
     }
     const only = opt && opt.slide != null ? opt.slide : null;
     for (let i = 0; i < d.n; i++) {
       if (only != null && i !== only) continue;
+      if (opt && opt.excludeSlide === i) continue;
       const sx = i * d.w;
       if (viewport && (sx > viewport.r || sx + d.w < viewport.l || d.h < viewport.t || 0 > viewport.b)) continue;
       c.save(); c.beginPath(); c.rect(sx, 0, d.w, d.h); c.clip();
