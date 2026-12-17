@@ -388,11 +388,12 @@
     E.guides = [];
     for (const { b } of peerBounds) { X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
     const cx0 = (bx.l + bx.r) / 2, cy0 = (bx.t + bx.b) / 2;
-    let dx = null, gx = null, dy = null, gy = null, gapX = null, gapY = null;
-    const takeX = (delta, target, gap) => { if (Math.abs(delta) < th && (dx == null || Math.abs(delta) < Math.abs(dx))) { dx = delta; gx = target; gapX = gap || null } };
-    const takeY = (delta, target, gap) => { if (Math.abs(delta) < th && (dy == null || Math.abs(delta) < Math.abs(dy))) { dy = delta; gy = target; gapY = gap || null } };
-    for (const x of X) for (const edge of [bx.l, cx0, bx.r]) takeX(x - edge, x, null);
-    for (const y of Y) for (const edge of [bx.t, cy0, bx.b]) takeY(y - edge, y, null);
+    let dx = null, gx = null, dy = null, gy = null, gapX = null, gapY = null, centerX = false, centerY = false;
+    const takeX = (delta, target, gap, isCenter = false) => { if (Math.abs(delta) < th && (dx == null || Math.abs(delta) < Math.abs(dx))) { dx = delta; gx = target; gapX = gap || null; centerX = isCenter } };
+    const takeY = (delta, target, gap, isCenter = false) => { if (Math.abs(delta) < th && (dy == null || Math.abs(delta) < Math.abs(dy))) { dy = delta; gy = target; gapY = gap || null; centerY = isCenter } };
+    const slideCenterX = (si + .5) * d.w, slideCenterY = d.h / 2;
+    for (const x of X) for (const edge of [bx.l, cx0, bx.r]) takeX(x - edge, x, null, Math.abs(edge - cx0) < .5 && Math.abs(x - slideCenterX) < .5);
+    for (const y of Y) for (const edge of [bx.t, cy0, bx.b]) takeY(y - edge, y, null, Math.abs(edge - cy0) < .5 && Math.abs(y - slideCenterY) < .5);
     const overlaps = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1) > -th;
     // Equal-spacing candidates only need neighbours in the same visual row or column.
     // Sorting once avoids the old all-pairs O(n²) work on every pointer movement.
@@ -426,8 +427,8 @@
         takeY(after - bx.t, after, { gapY: { a:bottom.b, b:after, c:top.b, d:bottom.t, x:(Math.max(bx.l,top.l,bottom.l)+Math.min(bx.r,top.r,bottom.r))/2 } });
       }
     }
-    if (dx != null) { o.x += dx; E.guides.push({ x:gx, center:Math.abs(gx - (si + .5) * d.w) < .5 }); if (gapX) E.guides.push(gapX) }
-    if (dy != null) { o.y += dy; E.guides.push({ y:gy, center:Math.abs(gy - d.h / 2) < .5 }); if (gapY) E.guides.push(gapY) }
+    if (dx != null) { o.x += dx; E.guides.push({ x:gx, center:centerX }); if (gapX) E.guides.push(gapX) }
+    if (dy != null) { o.y += dy; E.guides.push({ y:gy, center:centerY }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
   let lastZoomPoint = null;
