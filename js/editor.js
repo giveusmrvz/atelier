@@ -207,7 +207,8 @@
     const g0 = A.imgDraw(initial, im), scale0 = g0.iw / im.width;
     const local0 = imageLocalPoint(initial, fromDoc, r0);
     const u = (local0.x - g0.dx) / scale0, v = (local0.y - g0.dy) / scale0;
-    const target = { ...initial, z: clamp(zoom, 1, 100), r: rotation, ox: 0, oy: 0 };
+    const normalizedRotation = ((rotation + 540) % 360) - 180;
+    const target = { ...initial, z: clamp(zoom, 1, 100), r: normalizedRotation, ox: 0, oy: 0 };
     const g1 = A.imgDraw(target, im), scale1 = g1.iw / im.width;
     const local1 = imageLocalPoint(target, toDoc, target.r);
     const dx = local1.x - u * scale1, dy = local1.y - v * scale1;
