@@ -212,6 +212,7 @@
     const TW = d.w * d.n, slide = E.view === 'slide', fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
     const k = DPR * V.z, R = 14 / V.z;
     c.setTransform(k,0,0,k,DPR*V.x,DPR*V.y); A.setRK(k);
+    c.imageSmoothingQuality = moving ? 'medium' : 'high';
     if (slide) {
       const ghostOpt = { viewport, excludeSlide:E.cur, excludeIds };
       c.save(); A.rr(c,0,0,TW,d.h,R); c.clip(); c.globalAlpha=.28; A.paintDoc(c,d,A.prevImg,ghostOpt); c.restore();
