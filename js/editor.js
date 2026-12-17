@@ -377,17 +377,41 @@
   const PT = new Map(); let G = null;
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
   function makeSnapCache(ignore = new Set()) {
-    return E.doc.objs.filter(q => !ignore.has(q) && !q.hid).map(q => ({ q, b:aabb(q) }));
+    const d = E.doc, bySlide = new Map();
+    for (const q of d.objs) {
+      if (ignore.has(q) || q.hid) continue;
+      const si = slideOf(q), item = { q, b:aabb(q) };
+      if (!bySlide.has(si)) bySlide.set(si, { peerBounds:[], X:[], Y:[], rows:[], cols:[] });
+      bySlide.get(si).peerBounds.push(item);
+    }
+    const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
+    const mx = d.w * (portrait ? .07 : square ? .06 : .05);
+    const my = d.h * (portrait ? .12 : square ? .06 : .07);
+    const mb = d.h * (portrait ? .19 : square ? .06 : .07);
+    for (const [si, data] of bySlide) {
+      data.X = [si*d.w, si*d.w+mx, (si+.5)*d.w, (si+1)*d.w-mx, (si+1)*d.w];
+      data.Y = [0,my,d.h/2,d.h-mb,d.h];
+      for (const {b} of data.peerBounds) {
+        data.X.push(b.l,b.r,(b.l+b.r)/2);
+        data.Y.push(b.t,b.b,(b.t+b.b)/2);
+      }
+      data.rows = [...data.peerBounds].sort((a,b)=>a.b.l-b.b.l);
+      data.cols = [...data.peerBounds].sort((a,b)=>a.b.t-b.b.t);
+    }
+    return bySlide;
   }
   function snapMove(o, ignore = null, cache = null) {
     const d = E.doc, th = 18 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
-    const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
-    const mx = d.w * (portrait ? .07 : square ? .06 : .05), my = d.h * (portrait ? .12 : square ? .06 : .07), mb = d.h * (portrait ? .19 : square ? .06 : .07);
-    const X = [si * d.w, si * d.w + mx, si * d.w + d.w / 2, (si + 1) * d.w - mx, (si + 1) * d.w], Y = [0, my, d.h / 2, d.h - mb, d.h];
-    const peerBounds = (cache || d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid).map(q => ({ q, b:aabb(q) })))
-      .filter(({ q }) => !q.hid && slideOf(q) === si);
+    const cached = cache?.get?.(si);
+    const data = cached || (() => {
+      const peers = d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid && slideOf(q) === si).map(q => ({ q, b:aabb(q) }));
+      const X = [si*d.w,si*d.w+d.w*.05,(si+.5)*d.w,(si+1)*d.w-d.w*.05,(si+1)*d.w];
+      const Y = [0,d.h*.05,d.h/2,d.h*.95,d.h];
+      for (const {b} of peers) { X.push(b.l,b.r,(b.l+b.r)/2); Y.push(b.t,b.b,(b.t+b.b)/2) }
+      return { peerBounds:peers, X, Y, rows:[...peers].sort((a,b)=>a.b.l-b.b.l), cols:[...peers].sort((a,b)=>a.b.t-b.b.t) };
+    })();
+    const X = data.X, Y = data.Y, peerBounds = data.peerBounds;
     E.guides = [];
-    for (const { b } of peerBounds) { X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
     const cx0 = (bx.l + bx.r) / 2, cy0 = (bx.t + bx.b) / 2;
     let dx = null, gx = null, dy = null, gy = null, gapX = null, gapY = null, centerX = false, centerY = false;
     const takeX = (delta, target, gap, isCenter = false) => { if (Math.abs(delta) < th && (dx == null || Math.abs(delta) < Math.abs(dx))) { dx = delta; gx = target; gapX = gap || null; centerX = isCenter } };
@@ -398,7 +422,7 @@
     const overlaps = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1) > -th;
     // Equal-spacing candidates only need neighbours in the same visual row or column.
     // Sorting once avoids the old all-pairs O(n²) work on every pointer movement.
-    const rowPeers = peerBounds.filter(({ b }) => overlaps(bx.t, bx.b, b.t, b.b)).sort((a, b) => a.b.l - b.b.l);
+    const rowPeers = data.rows.filter(({ b }) => overlaps(bx.t, bx.b, b.t, b.b));
     for (let i = 0; i < rowPeers.length - 1; i++) {
       const a = rowPeers[i].b, b = rowPeers[i + 1].b;
       if (!overlaps(a.t, a.b, b.t, b.b)) continue;
@@ -413,7 +437,7 @@
         takeX(after - bx.l, after, { gapX: { a:right.r, b:after, c:left.r, d:right.l, y:(Math.max(bx.t,left.t,right.t)+Math.min(bx.b,left.b,right.b))/2 } });
       }
     }
-    const colPeers = peerBounds.filter(({ b }) => overlaps(bx.l, bx.r, b.l, b.r)).sort((a, b) => a.b.t - b.b.t);
+    const colPeers = data.cols.filter(({ b }) => overlaps(bx.l, bx.r, b.l, b.r));
     for (let i = 0; i < colPeers.length - 1; i++) {
       const a = colPeers[i].b, b = colPeers[i + 1].b;
       if (!overlaps(a.l, a.r, b.l, b.r)) continue;
@@ -519,10 +543,8 @@
     }
     const bg = bgFrame(), bgSlide = slideAt(p);
     if (bgSlide != null && (bg || !slideEmpty(bgSlide))) {
-      E.cur = bgSlide; E.sel = null; E.ms = []; E.multi = false; E.bgSelected = true; E.panel = 'doc';
-      if (bg) G = { m:'bgmove', o:bgFrame(), bg0:{...E.doc.bg}, p0:p, lp, moved:false };
-      else G = { m:'bgselect', lp, p0:p, vx:V.x, vy:V.y, moved:false };
-      refreshAll(); return;
+      G = { m:'bgTap', lp, p0:p, slide:bgSlide, vx:V.x, vy:V.y, wasSelected:!!E.bgSelected, moved:false };
+      return;
     }
     E.bgSelected = false;
     G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false };
@@ -539,6 +561,7 @@
   });
   cv.addEventListener('pointermove', e => {
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp); if (G.m === 'dead') return;
+    if (G.m === 'postpinch') return;
     if (G.m === 'pinch' || G.m === 'pinchcrop') {
       if (PT.size < 2) return;
       const [a, b] = [...PT.values()], dd = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
@@ -564,7 +587,24 @@
       V.z = z; draw(); updZoom(); return;
     }
     if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) { G.moved = true; clearTimeout(lpTimer) }
-    if (G.m === 'bgselect') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
+    if (G.m === 'bgTap') {
+      if (!G.moved) return;
+      const pending = G, dx = lp.x - pending.lp.x, dy = lp.y - pending.lp.y;
+      // A horizontal gesture on a mobile slide is navigation, never background selection.
+      if (A.isMobile() && E.view === 'slide' && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        G = { m:'swipe', lp:pending.lp, pd:pending.p0, vx:pending.vx, vy:pending.vy, moved:true };
+        V.x = pending.vx + dx; draw(); return;
+      }
+      // A selected photo background can still be reframed with a one-finger drag.
+      if (pending.wasSelected && bgFrame() && !(A.isMobile() && E.view === 'slide')) {
+        const bg0 = { ...E.doc.bg }, o = bgFrame(), im = A.prevImg(bg0.mid);
+        G = { m:'bgmove', o, bg0, p0:pending.p0, lp:pending.lp, moved:true };
+        if (im) setImageZoomAt(o, im, pending.p0, toDoc(lp.x,lp.y), bg0.z||1, bg0);
+        draw(); return;
+      }
+      G = { m:E.view === 'slide' ? 'pan' : 'pan', lp:pending.lp, pd:pending.p0, vx:pending.vx, vy:pending.vy, moved:true };
+      V.x = pending.vx + dx; V.y = pending.vy + dy; draw(); return;
+    }
     if (G.m === 'pan') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
     if (G.m === 'swipe') { if (G.moved) { V.x = G.vx + (lp.x - G.lp.x); draw() } return }
     if (G.m === 'bgmove' || G.m === 'bgzoom') {
@@ -597,15 +637,13 @@
       if (!G.moved) return;
       G.list.forEach((m, i) => { if (m.lk) return; m.x = G.o0s[i].x + p.x - G.p0.x; m.y = G.o0s[i].y + p.y - G.p0.y });
       const movable = G.list.filter(m => !m.lk);
-      if (movable.length && !e.altKey) {
+      if (movable.length) {
         const b = selBox(movable), virtual = { x:b.l, y:b.t, w:b.r-b.l, h:b.b-b.t, r:0, t:'shape' };
         snapMove(virtual, new Set(G.list), G.snapCache);
-        const dx = virtual.x - b.l, dy = virtual.y - b.t;
-        if (dx || dy) movable.forEach(m => { m.x += dx; m.y += dy });
       } else E.guides = [];
       draw(); return;
     }
-    if (G.m === 'move') { if (!G.moved || o.lk) return; o.x = o0.x + p.x - G.p0.x; o.y = o0.y + p.y - G.p0.y; if (!e.altKey) snapMove(o, null, G.snapCache); draw(); return }
+    if (G.m === 'move') { if (!G.moved || o.lk) return; o.x = o0.x + p.x - G.p0.x; o.y = o0.y + p.y - G.p0.y; snapMove(o, null, G.snapCache); draw(); return }
     if (G.m === 'rot') { let a = Math.atan2(p.y - (o.y + o.h / 2), p.x - (o.x + o.w / 2)) * 180 / Math.PI + 90; a = ((a + 540) % 360) - 180; const sn = Math.round(a / 15) * 15; if (Math.abs(a - sn) < 3) a = sn; o.r = Math.round(a * 10) / 10; draw(); return }
     const a = (o0.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), vx = p.x - G.fix.x, vy = p.y - G.fix.y, lx = vx * c + vy * s, ly = -vx * s + vy * c;
     if (G.m === 'w') { const w = Math.max(40, lx), ncx = G.fix.x + c * w / 2, ncy = G.fix.y + s * w / 2; o.w = w; o.x = ncx - w / 2; o.y = ncy - o.h / 2; draw(); return }
@@ -639,6 +677,7 @@
   function endPtr(e) {
     clearTimeout(lpTimer);
     if (!PT.has(e.pointerId)) return; PT.delete(e.pointerId); if (!G) return; if (G.m === 'dead') { if (!PT.size) G = null; return }
+    if (G.m === 'postpinch') { if (!PT.size) G = null; return }
     if (G.m === 'pinchbg') { commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'pinchobj' && G.list) { G.list.forEach(m => { if (m.t === 'text') m.fs = Math.round(m.fs * 10) / 10 }); commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'mmove') {
@@ -648,8 +687,15 @@
       E.guides = []; G = null; draw(); return;
     }
     if (G.m === 'pinchobj') { if (G.o.t === 'text') G.o.fs = Math.round(G.o.fs * 10) / 10; commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
-    if (G.m === 'pinch' || G.m === 'pinchcrop') { if (G.m === 'pinchcrop') { commit(); renderInsp() } if (PT.size === 0) G = null; else { const [lp] = [...PT.values()]; G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: true } } return }
-    if (G.m === 'bgselect') { renderInsp(); G = PT.size ? { m:'dead' } : null; draw(); return }
+    if (G.m === 'pinch' || G.m === 'pinchcrop') {
+      if (G.m === 'pinchcrop') { commit(); renderInsp() }
+      G = PT.size ? { m:'postpinch' } : null;
+      return;
+    }
+    if (G.m === 'bgTap') {
+      E.cur = G.slide; E.sel = null; E.ms = []; E.multi = false; E.crop = false;
+      E.bgSelected = true; E.panel = 'doc'; G = null; refreshAll(); draw(); return;
+    }
     if (G.m === 'bgmove' || G.m === 'bgzoom' || G.m === 'bgrot') { if (G.moved) commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; draw(); return }
     if (G.m === 'selectbox') {
       if (e.type === 'pointercancel') { G = null; draw(); return }
@@ -689,7 +735,11 @@
       const dx = V.x - G.vx;
       if (!G.moved) { const before = E.cur; tapped(); if (E.cur === before) goSlide(E.cur) }
       else if (dx < -50) goSlide(E.cur + 1); else if (dx > 50) goSlide(E.cur - 1); else goSlide(E.cur);
-    } else if (G.m === 'pan') { if (!G.moved) tapped() }
+      E.guides = []; E.dimGuides = null; G = null; draw(); return;
+    } else if (G.m === 'pan') {
+      if (!G.moved) tapped();
+      G = null; draw(); return;
+    }
     else if (G.m === 'crop') { if (G.moved) commit(); else if (!hits(toDoc(local(e).x, local(e).y)).includes(G.o)) endCrop() }
     else if (G.m === 'move' && !G.moved) {
       const o = G.o;
