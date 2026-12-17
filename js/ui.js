@@ -391,7 +391,7 @@
         ${pick ? '' : `<div class="seg small" data-seg="lt"><button data-lt="0" class="${trash ? '' : 'on'}">Photos</button><button data-lt="1" class="${trash ? 'on' : ''}">Corbeille</button></div>`}
         <label class="upl"><svg class="i sm"><use href="#i-plus"/></svg>Importer<input type="file" id="libIn" accept="image/*,.heic,.heif" multiple hidden></label></div></div>
         <div class="lib">${list.map(m => { const k = sel.indexOf(m.id); return `<button data-m="${esc(m.id)}" class="${k >= 0 ? 'on' : ''}"><img alt="" src="${esc(m.thumb)}" loading="lazy">${k >= 0 ? `<span class="ck">${k + 1}</span>` : ''}<span class="nm">${esc(m.name)}</span></button>` }).join('') || `<div class="empty">${trash ? 'Corbeille vide.' : 'Aucune photo'}</div>`}</div>
-        <div class="row"><button class="btn" id="mNo">${pick ? 'Annuler' : 'Fermer'}</button>${pick ? `<button class="btn primary" id="mOk" ${sel.length ? '' : 'disabled'}>Ajouter${sel.length ? ' ' + sel.length : ''}</button>` : ''}</div>`, 'wide tall', !first);
+        <div class="row"><button class="btn" id="mNo">${pick ? 'Annuler' : 'Fermer'}</button>${pick ? `<button class="btn primary" id="mOk" ${sel.length ? '' : 'disabled'}>Ajouter${sel.length ? ' ' + sel.length : ''}</button>` : ''}</div>`, 'wide tall library-sheet', !first);
       first = false;
       el.querySelector('#libIn').onchange = async e => { const ids = await A.importFiles(e.target.files); if (pick) sel.push(...(opts.multi === false ? ids.slice(0, 1) : ids)); paint() };
       el.querySelector('#pixabayBtn').onclick = () => {
