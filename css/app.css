@@ -649,3 +649,77 @@ svg.i.sm{width:16px;height:16px}
   .sheet.tall:has(.lib) .lib{gap:7px!important}
   .sheet.tall:has(.lib) .lib>button{border-radius:14px!important}
 }
+
+/* Photo library: fixed grid tracks and fixed thumbnail boxes */
+.sheet.library-sheet{
+  width:min(1120px,calc(100vw - 32px))!important;
+  height:min(86vh,800px)!important;
+  max-height:calc(100vh - 32px)!important;
+  min-height:420px;
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+}
+.sheet.library-sheet .mhead{flex:0 0 auto;min-height:54px}
+.sheet.library-sheet .lib{
+  display:grid!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  grid-auto-rows:clamp(140px,17vw,190px)!important;
+  align-content:start!important;
+  align-items:stretch!important;
+  justify-items:stretch!important;
+  gap:12px!important;
+  flex:1 1 0!important;
+  min-height:0!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+}
+.sheet.library-sheet .lib>button[data-m]{
+  position:relative!important;
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-height:none!important;
+  aspect-ratio:auto!important;
+  align-self:stretch!important;
+  justify-self:stretch!important;
+  margin:0!important;
+  padding:0!important;
+  overflow:hidden!important;
+  border-radius:16px!important;
+  transform:none;
+}
+.sheet.library-sheet .lib>button[data-m]>img{
+  position:absolute!important;
+  inset:0!important;
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-width:none!important;
+  max-height:none!important;
+  object-fit:cover!important;
+  margin:0!important;
+}
+.sheet.library-sheet .lib>button[data-m]>.nm,
+.sheet.library-sheet .lib>button[data-m]>.ck{z-index:2}
+.sheet.library-sheet .lib>.empty{grid-column:1/-1;aspect-ratio:auto!important}
+@media(max-width:760px){
+  .sheet.library-sheet{
+    width:100%!important;
+    height:86vh!important;
+    min-height:0!important;
+    max-height:90vh!important;
+    padding:20px 18px calc(18px + var(--safe-b))!important;
+    border-radius:28px 28px 0 0!important;
+  }
+  .sheet.library-sheet .lib{
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    grid-auto-rows:clamp(108px,29vw,142px)!important;
+    gap:7px!important;
+  }
+  .sheet.library-sheet .lib>button[data-m]{border-radius:14px!important}
+}
