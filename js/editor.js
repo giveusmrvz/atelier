@@ -195,7 +195,9 @@
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
     const k = DPR * V.z; c.setTransform(k, 0, 0, k, DPR * V.x, DPR * V.y); A.setRK(k); c.imageSmoothingQuality = 'high';
     const R = 14 / V.z, slide = E.view === 'slide';
-    if (slide) { c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg); c.restore() }
+    const viewport = { l:(-V.x)/V.z-28, t:(-V.y)/V.z-28, r:(cv.clientWidth-V.x)/V.z+28, b:(cv.clientHeight-V.y)/V.z+28 };
+    const paintOpt = { viewport };
+    if (slide) { c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg, paintOpt); c.restore() }
     const fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
     c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 50 * DPR; c.shadowOffsetY = 14 * DPR; c.fillStyle = d.bg.type === 'none' ? checker(c) : '#1A1816'; A.rr(c, fx0, 0, fw, d.h, R); c.fill(); c.restore();
     c.save(); A.rr(c, fx0, 0, fw, d.h, R); c.clip(); A.paintDoc(c, d, A.prevImg); c.restore();
