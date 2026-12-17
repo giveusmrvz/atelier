@@ -125,7 +125,8 @@
         const o = { w: TW, h: H, z: b.z || 1, ox: b.ox || 0, oy: b.oy || 0 }, g = A.imgDraw(o, im), src = A.adjImg ? A.adjImg(b.mid, im, b.adj) : im;
         const src2 = b.blur ? A.blurred('bg' + b.mid + A.adjKey(b.adj), src, b.blur) : src;
         c.save(); c.beginPath(); c.rect(x0, 0, TW, H); c.clip();
-        c.drawImage(src2, x0 + TW / 2 + g.dx, H / 2 + g.dy, g.iw, g.ih); c.restore();
+        c.translate(x0 + TW / 2, H / 2); c.rotate((b.r || 0) * Math.PI / 180);
+        c.drawImage(src2, g.dx, g.dy, g.iw, g.ih); c.restore();
       }
       if (b.dim) { c.fillStyle = `rgba(0,0,0,${b.dim / 100})`; c.fillRect(x0, 0, TW, H) }
       return;
