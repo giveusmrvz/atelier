@@ -309,6 +309,11 @@
       c.restore();
     }
     const o = isMulti() ? null : (E.bgSelected ? bgFrame() : selObj());
+    if (E.bgSelected && !o) {
+      c.save(); c.strokeStyle = '#A68BFF'; c.lineWidth = 2; c.setLineDash([6,4]);
+      const bx = E.cur * d.w; c.strokeRect(V.x + bx * V.z, V.y, d.w * V.z, d.h * V.z);
+      c.restore();
+    }
     if (o && !o.hid) {
       const cs = corners(o).map(scr); c.strokeStyle = '#A68BFF'; c.lineWidth = 2; c.beginPath(); cs.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); c.stroke();
       if (!o.lk && !E.crop) {
@@ -491,9 +496,10 @@
       return;
     }
     const bg = bgFrame(), bgSlide = slideAt(p);
-    if (bg && bgSlide != null) {
+    if (bgSlide != null) {
       E.cur = bgSlide; E.sel = null; E.ms = []; E.multi = false; E.bgSelected = true; E.panel = 'doc';
-      G = { m:'bgmove', o:bgFrame(), bg0:{...E.doc.bg}, p0:p, lp, moved:false };
+      if (bg) G = { m:'bgmove', o:bgFrame(), bg0:{...E.doc.bg}, p0:p, lp, moved:false };
+      else G = { m:'bgselect', lp, p0:p, vx:V.x, vy:V.y, moved:false };
       refreshAll(); return;
     }
     E.bgSelected = false;
@@ -536,6 +542,7 @@
       V.z = z; draw(); updZoom(); return;
     }
     if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) { G.moved = true; clearTimeout(lpTimer) }
+    if (G.m === 'bgselect') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
     if (G.m === 'pan') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
     if (G.m === 'swipe') { if (G.moved) { V.x = G.vx + (lp.x - G.lp.x); draw() } return }
     if (G.m === 'bgmove' || G.m === 'bgzoom') {
@@ -619,6 +626,7 @@
     }
     if (G.m === 'pinchobj') { if (G.o.t === 'text') G.o.fs = Math.round(G.o.fs * 10) / 10; commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'pinch' || G.m === 'pinchcrop') { if (G.m === 'pinchcrop') { commit(); renderInsp() } if (PT.size === 0) G = null; else { const [lp] = [...PT.values()]; G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: true } } return }
+    if (G.m === 'bgselect') { renderInsp(); G = PT.size ? { m:'dead' } : null; draw(); return }
     if (G.m === 'bgmove' || G.m === 'bgzoom' || G.m === 'bgrot') { if (G.moved) commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; draw(); return }
     if (G.m === 'selectbox') {
       if (e.type === 'pointercancel') { G = null; draw(); return }
