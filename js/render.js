@@ -177,6 +177,7 @@
   };
   const BLUR = new Map();
   const FADE_CACHE = new WeakMap();
+  const OBJECT_BOUNDS = new WeakMap();
   const blurred = (key, im, amt) => {
     const k = key + '|' + amt + '|' + im.width; let r = BLUR.get(k); if (r) return r;
     const f = 1 + amt / 3, w = Math.max(2, Math.round(im.width / f)), h = Math.max(2, Math.round(im.height / f));
@@ -309,10 +310,16 @@
     const bg = !(opt && opt.nobg), viewport = opt && opt.viewport;
     const visible = o => {
       if (!viewport) return true;
-      const a = (o.r || 0) * Math.PI / 180, co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
-      const hw = (co * o.w + si * o.h) / 2 + 50, hh = (si * o.w + co * o.h) / 2 + 50;
-      const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
-      return cx + hw >= viewport.l && cx - hw <= viewport.r && cy + hh >= viewport.t && cy - hh <= viewport.b;
+      const r = o.r || 0;
+      let b = OBJECT_BOUNDS.get(o);
+      if (!b || b.x !== o.x || b.y !== o.y || b.w !== o.w || b.h !== o.h || b.r !== r) {
+        const a = r * Math.PI / 180, co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
+        const hw = (co * o.w + si * o.h) / 2 + 50, hh = (si * o.w + co * o.h) / 2 + 50;
+        const cx = o.x + o.w / 2, cy = o.y + o.h / 2;
+        b = { x:o.x, y:o.y, w:o.w, h:o.h, r, l:cx-hw, right:cx+hw, t:cy-hh, bottom:cy+hh };
+        OBJECT_BOUNDS.set(o,b);
+      }
+      return b.right >= viewport.l && b.l <= viewport.r && b.bottom >= viewport.t && b.t <= viewport.b;
     };
     if (!A.isClassic(d)) {
       if (bg) A.paintBg(c, d, 0, 0, get);
