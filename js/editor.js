@@ -119,12 +119,12 @@
   function resize(preserveFocus = true) {
     const r = cv.getBoundingClientRect(), w = cv.clientWidth, h = cv.clientHeight;
     const focus = preserveFocus && E.doc && V.z > 0
-      ? toDoc(lastCanvasSize.w / 2, lastCanvasSize.h / 2)
+      ? (lastPinchFocus || { doc:toDoc(lastCanvasSize.w/2,lastCanvasSize.h/2), screen:{x:w/2,y:h/2} })
       : null;
     DPR = Math.min(devicePixelRatio || 1, 2);
     cv.width = Math.max(1, Math.round(r.width * DPR));
     cv.height = Math.max(1, Math.round(r.height * DPR));
-    if (focus) { V.x = w / 2 - focus.x * V.z; V.y = h / 2 - focus.y * V.z }
+    if (focus) { V.x = focus.screen.x - focus.doc.x * V.z; V.y = focus.screen.y - focus.doc.y * V.z }
     lastCanvasSize = { w, h };
     draw();
   }
@@ -136,7 +136,7 @@
     return { x: left, y: top, w: Math.max(80, W - left - right), h: Math.max(80, H - top - bot) };
   };
   function fit(all) {
-    if (!E.doc) return; const d = E.doc, a = area(), TW = d.w * d.n;
+    if (!E.doc) return; lastPinchFocus = null; const d = E.doc, a = area(), TW = d.w * d.n;
     if (E.view === 'slide') { const z = Math.min(a.w / d.w, a.h / d.h) * .94; V.z = z; V.x = a.x + (a.w - d.w * z) / 2 - E.cur * d.w * z; V.y = a.y + (a.h - d.h * z) / 2 + 8 }
     else {
       const zA = Math.min(a.w / TW, a.h / d.h), zH = a.h / d.h; let z = zA;
@@ -465,7 +465,7 @@
     if (dy != null) { E.guides.push({ y:gy, center:centerY }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
-  let lastZoomPoint = null;
+  let lastZoomPoint = null, lastPinchFocus = null;
   // The zoom buttons use the last point the user indicated on the canvas, not its center.
   cv.addEventListener('pointermove', e => { lastZoomPoint = local(e) }, { passive: true });
   cv.addEventListener('pointerdown', e => { lastZoomPoint = local(e) }, { passive: true });
@@ -474,6 +474,7 @@
   let lpTimer;
   cv.addEventListener('pointerdown', e => {
     if (!E.doc) return; cv.setPointerCapture(e.pointerId); A.closePop(); const lp = local(e); PT.set(e.pointerId, lp);
+    if (PT.size === 1) lastPinchFocus = null;
     if (PT.size === 2) {
       const [a, b] = [...PT.values()]; if (G && G.moved && G.m !== 'pan' && G.m !== 'swipe') commit();
       const distance = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
@@ -591,6 +592,7 @@
         draw(); return;
       }
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z = clamp(G.z0 * dd / G.d0, .03, 100);
+      lastPinchFocus = { doc:G.anchorDoc, screen:mid };
       V.x = mid.x - G.anchorDoc.x * z;
       V.y = mid.y - G.anchorDoc.y * z;
       V.z = z; draw(); updZoom(); return;
