@@ -596,7 +596,7 @@
       return;
     }
     const bg = bgFrame(), bgSlide = slideAt(p);
-    if (bgSlide != null && (bg || !slideEmpty(bgSlide))) {
+    if (bgSlide != null) {
       G = { m:'bgTap', lp, p0:p, slide:bgSlide, vx:V.x, vy:V.y, wasSelected:!!E.bgSelected, moved:false };
       return;
     }
