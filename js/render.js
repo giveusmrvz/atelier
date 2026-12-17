@@ -211,15 +211,26 @@
         if (o.blur) im = blurred(o.mid + A.adjKey(o.adj) + (opt.full ? '#f' : ''), im, o.blur);
         const g = A.imgDraw(o, im);
         if (o.fade) {
-          // Build the local fade composite at a stable document-space resolution.
-          // Canvas zoom and pan must not invalidate this cache on every gesture frame.
+          // Stable document-space surface: camera zoom/pan never invalidates it.
           const k = Math.min(2048 / Math.max(o.w, o.h), 2);
-          const key = [o.mid, im.width, im.height, Math.round(o.w * 100) / 100, Math.round(o.h * 100) / 100, o.z || 1, o.ox || 0, o.oy || 0, o.fade, o.fdir || 'b', A.adjKey(o.adj), o.blur || 0, opt.full ? 1 : 0].join('|');
-          let cached = FADE_CACHE.get(o), tc = cached?.key === key && cached.image === im ? cached.canvas : null;
-          if (!tc) {
-            tc = document.createElement('canvas'); tc.width = Math.max(1, Math.round(o.w * k)); tc.height = Math.max(1, Math.round(o.h * k));
-            const g2 = tc.getContext('2d'); g2.scale(k, k); g2.translate(o.w / 2, o.h / 2); g2.drawImage(im, g.dx, g.dy, g.iw, g.ih); fadeMask(g2, o);
-            FADE_CACHE.set(o, { key, image: im, canvas: tc });
+          const key = [o.mid, im.width, im.height, Math.round(o.w * 100) / 100, Math.round(o.h * 100) / 100, o.fade, o.fdir || 'b', A.adjKey(o.adj), o.blur || 0, opt.full ? 1 : 0].join('|');
+          const cropKey = [o.z || 1, o.ox || 0, o.oy || 0].join('|');
+          let cached = FADE_CACHE.get(o);
+          if (!cached || cached.key !== key || cached.image !== im) {
+            const tc = document.createElement('canvas');
+            tc.width = Math.max(1, Math.round(o.w * k)); tc.height = Math.max(1, Math.round(o.h * k));
+            cached = { key, image:im, canvas:tc, cropKey:null };
+            FADE_CACHE.set(o, cached);
+          }
+          const tc = cached.canvas;
+          if (cached.cropKey !== cropKey) {
+            const w = Math.max(1, Math.round(o.w * k)), h = Math.max(1, Math.round(o.h * k));
+            if (tc.width !== w) tc.width = w;
+            if (tc.height !== h) tc.height = h;
+            const g2 = tc.getContext('2d');
+            g2.setTransform(1,0,0,1,0,0); g2.clearRect(0,0,w,h);
+            g2.scale(k, k); g2.translate(o.w / 2, o.h / 2); g2.drawImage(im, g.dx, g.dy, g.iw, g.ih); fadeMask(g2, o);
+            cached.cropKey = cropKey;
           }
           c.drawImage(tc, x, y, o.w, o.h);
         } else c.drawImage(im, g.dx, g.dy, g.iw, g.ih);
