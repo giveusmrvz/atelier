@@ -1356,7 +1356,7 @@
         ${d.bg.type === 'img' ? `<div class="chips"><button class="chip" data-a="bgpick"><svg class="i sm"><use href="#i-image"/></svg>${d.bg.mid ? 'Changer l’image' : 'Choisir une image'}</button></div>${d.bg.mid ? rangeF('Zoom', 'bg.z', 1, 3, .01, d.bg.z || 1, '×') + rangeF('Position horizontale', 'bg.ox', -1, 1, .01, d.bg.ox || 0) + rangeF('Position verticale', 'bg.oy', -1, 1, .01, d.bg.oy || 0) + rangeF('Rotation', 'bg.r', -180, 180, 1, d.bg.r || 0, '°') + rangeF('Assombrir', 'bg.dim', 0, 85, 1, d.bg.dim || 0, '%') + rangeF('Flou', 'bg.blur', 0, 30, 1, d.bg.blur || 0) : ''}` : ''}
         ${!['none', 'img'].includes(d.bg.type) ? colorF(d.bg.type === 'solid' ? 'Couleur' : 'Couleur 1', 'bg.c1', d.bg.c1) : ''}
         ${['lin', 'rad', 'mesh'].includes(d.bg.type) ? colorF('Couleur 2', 'bg.c2', d.bg.c2 || '#A68BFF') : ''}${d.bg.type === 'mesh' ? colorF('Couleur 3', 'bg.c3', d.bg.c3 || '#FF7AB6') : ''}${d.bg.type === 'lin' ? rangeF('Angle', 'bg.a', 0, 360, 1, d.bg.a || 0, '°') : ''}
-        ${d.bg.type !== 'none' ? rangeF('Grain', 'doc.grain', 0, 100, 1, d.grain || 0) : ''}
+        
         ${tog('Grille et marges (aide)', 'docGrid', !!E.grid)}
         <div class="sec"><span class="lab">Format</span><button class="fontbtn" data-a="decline"><span style="font-size:16px">${isDesign() ? esc(A.DFORMATS[d.fmt]?.[2] || d.fmt) : esc(d.fmt)}</span><small>Décliner</small></button></div>
 `;
