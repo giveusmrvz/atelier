@@ -136,24 +136,35 @@ window.A = window.A || {};
     async pullRemote() {
       const userId = A.S.user?.id;
       if (!userId) throw new Error('Connecte-toi pour charger tes projets.');
-      const { data, error } = await A.sb.from('items').select('kind,id,data,updated_at').eq('user_id', userId).neq('kind', 'versions');
-      if (error) throw error;
-      if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
+      // Supabase peut limiter les réponses à 1 000 lignes : charger toutes les pages
+      // avant de considérer qu'un élément local a réellement été supprimé du cloud.
+      const data = [], pageSize = 500;
+      for (let from = 0; ; from += pageSize) {
+        const { data: page, error } = await A.sb.from('items')
+          .select('kind,id,data,updated_at')
+          .eq('user_id', userId).neq('kind', 'versions')
+          .order('kind', { ascending:true }).order('id', { ascending:true })
+          .range(from, from + pageSize - 1);
+        if (error) throw error;
+        if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
+        const rows = page || [];
+        data.push(...rows);
+        if (rows.length < pageSize) break;
+      }
       const itemPrefix = userId + '|', blobPrefix = 'blob|' + userId + '/';
       const queued = new Set((await IDB.all('queue')).filter(q => q.k.startsWith(itemPrefix) || q.k.startsWith(blobPrefix)).map(q => q.k));
       const seen = new Set();
-      for (const r of data || []) {
+      for (const r of data) {
         if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
         const k = key(r.kind, r.id, userId); seen.add(k);
         if (queued.has(k)) continue; // une modification locale attend d'être envoyée : elle gagne
         const loc = await IDB.get('items', k);
         if (!loc || (r.data.up || 0) >= (loc.data.up || 0)) await IDB.put('items', { k, kind: r.kind, data: r.data });
       }
-      // éléments supprimés sur un autre appareil, uniquement pour ce compte
-      const uidp = userId + '|';
+      // éléments supprimés sur un autre appareil, après récupération complète de toutes les pages
       for (const r of await IDB.all('items')) {
         if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
-        if (r.k.startsWith(uidp) && r.kind !== 'versions' && !seen.has(r.k) && !queued.has(r.k)) await IDB.del('items', r.k);
+        if (r.k.startsWith(itemPrefix) && r.kind !== 'versions' && !seen.has(r.k) && !queued.has(r.k)) await IDB.del('items', r.k);
       }
       if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
       return this.loadLocal(userId);
@@ -219,8 +230,13 @@ window.A = window.A || {};
       const userId = A.S.user?.id;
       if (!userId) return { left: 0, failed: false, userId: null };
       if (this.flushing) {
-        if (this.flushingUser === userId && this.inFlight) await this.inFlight;
-        return { left: await this.pending(userId), failed: false, userId };
+        if (this.flushingUser === userId && this.inFlight) {
+          const prior = await this.inFlight;
+          const left = await this.pending(userId);
+          if (left && !prior?.failed && A.S.user?.id === userId) this.kick();
+          return { ...(prior || {}), left, userId };
+        }
+        return { left: await this.pending(userId), failed: true, userId };
       }
       this.flushing = true; this.flushingUser = userId;
       this.inFlight = (async () => {
