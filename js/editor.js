@@ -199,7 +199,7 @@
     const R = 14 / V.z, slide = E.view === 'slide';
     const viewport = { l:(-V.x)/V.z-28, t:(-V.y)/V.z-28, r:(cv.clientWidth-V.x)/V.z+28, b:(cv.clientHeight-V.y)/V.z+28 };
     const paintOpt = { viewport };
-    if (slide) { const ghostOpt = A.isClassic(d) ? { viewport, excludeSlide:E.cur } : { viewport, excludeSlide:E.cur }; c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg, ghostOpt); c.restore() }
+    if (slide) { const ghostOpt = { viewport, excludeSlide:E.cur }; c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg, ghostOpt); c.restore() }
     const fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
     c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 50 * DPR; c.shadowOffsetY = 14 * DPR; c.fillStyle = d.bg.type === 'none' ? checker(c) : '#1A1816'; A.rr(c, fx0, 0, fw, d.h, R); c.fill(); c.restore();
     c.save(); A.rr(c, fx0, 0, fw, d.h, R); c.clip(); A.paintDoc(c, d, A.prevImg); c.restore();
@@ -210,8 +210,14 @@
     else if (!slide) for (let i = 1; i < d.n; i++) { const x = Math.round(V.x + i * sw) + .5; c.setLineDash([4, 6]); c.lineWidth = 1; c.strokeStyle = 'rgba(243,238,230,.35)'; c.beginPath(); c.moveTo(x, V.y); c.lineTo(x, V.y + sh); c.stroke() }
     c.setLineDash([]); c.font = '500 11px "Geist Mono", ui-monospace, monospace'; c.textAlign = 'center'; c.textBaseline = 'bottom';
     for (let i = 0; i < d.n; i++) { c.fillStyle = i === E.cur ? '#A68BFF' : 'rgba(243,238,230,.4)'; c.fillText(String(i + 1).padStart(2, '0'), V.x + (i + .5) * sw, V.y - 10) }
+    const emptySlides = new Set(slide ? [E.cur] : Array.from({ length:d.n }, (_, i) => i));
+    for (const obj of d.objs) {
+      if (obj.hid || !emptySlides.size) continue;
+      const b = aabb(obj), first = Math.max(0, Math.floor((b.l + d.w * .03) / d.w)), last = Math.min(d.n - 1, Math.floor((b.r - d.w * .03) / d.w));
+      for (let i = first; i <= last; i++) if (emptySlides.has(i) && b.r > i*d.w+d.w*.03 && b.l < (i+1)*d.w-d.w*.03 && b.b > 0 && b.t < d.h) emptySlides.delete(i);
+    }
     for (let i = 0; i < d.n; i++) {
-      if ((slide && i !== E.cur) || !slideEmpty(i)) continue;
+      if ((slide && i !== E.cur) || !emptySlides.has(i)) continue;
       const cxs = V.x + (i + .5) * sw, cys = V.y + sh / 2, r = Math.min(28, sw * .12);
       c.fillStyle = 'rgba(166,139,255,.9)'; c.beginPath(); c.arc(cxs, cys - 10, r, 0, Math.PI * 2); c.fill();
       c.strokeStyle = '#0F0E0C'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(cxs - r * .38, cys - 10); c.lineTo(cxs + r * .38, cys - 10); c.moveTo(cxs, cys - 10 - r * .38); c.lineTo(cxs, cys - 10 + r * .38); c.stroke();
