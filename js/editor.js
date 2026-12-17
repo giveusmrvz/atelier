@@ -378,19 +378,23 @@
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
   function makeSnapCache(ignore = new Set()) {
     const d = E.doc, bySlide = new Map();
-    for (const q of d.objs) {
-      if (ignore.has(q) || q.hid) continue;
-      const si = slideOf(q), item = { q, b:aabb(q) };
-      if (!bySlide.has(si)) bySlide.set(si, { peerBounds:[], X:[], Y:[], rows:[], cols:[] });
-      bySlide.get(si).peerBounds.push(item);
-    }
     const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
     const mx = d.w * (portrait ? .07 : square ? .06 : .05);
     const my = d.h * (portrait ? .12 : square ? .06 : .07);
     const mb = d.h * (portrait ? .19 : square ? .06 : .07);
-    for (const [si, data] of bySlide) {
-      data.X = [si*d.w, si*d.w+mx, (si+.5)*d.w, (si+1)*d.w-mx, (si+1)*d.w];
-      data.Y = [0,my,d.h/2,d.h-mb,d.h];
+    for (let si = 0; si < d.n; si++) {
+      bySlide.set(si, {
+        peerBounds:[],
+        X:[si*d.w,si*d.w+mx,(si+.5)*d.w,(si+1)*d.w-mx,(si+1)*d.w],
+        Y:[0,my,d.h/2,d.h-mb,d.h], rows:[], cols:[]
+      });
+    }
+    for (const q of d.objs) {
+      if (ignore.has(q) || q.hid) continue;
+      const si = slideOf(q), data = bySlide.get(si);
+      if (data) data.peerBounds.push({ q, b:aabb(q) });
+    }
+    for (const data of bySlide.values()) {
       for (const {b} of data.peerBounds) {
         data.X.push(b.l,b.r,(b.l+b.r)/2);
         data.Y.push(b.t,b.b,(b.t+b.b)/2);
@@ -693,6 +697,7 @@
       return;
     }
     if (G.m === 'bgTap') {
+      if (e.type === 'pointercancel') { G = null; draw(); return }
       E.cur = G.slide; E.sel = null; E.ms = []; E.multi = false; E.crop = false;
       E.bgSelected = true; E.panel = 'doc'; G = null; refreshAll(); draw(); return;
     }
