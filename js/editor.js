@@ -502,6 +502,7 @@
     if (dy != null) { E.guides.push({ y:gy, center:centerY }); if (gapY) E.guides.push(gapY) }
   }
   const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } };
+  let touchPinch = null;
   let lastZoomPoint = null, lastPinchFocus = null;
   // The zoom buttons use the last point the user indicated on the canvas, not its center.
   cv.addEventListener('pointermove', e => { lastZoomPoint = local(e) }, { passive: true });
@@ -607,6 +608,7 @@
     }))], 'right');
   });
   cv.addEventListener('pointermove', e => {
+    if (touchPinch) return;
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp); if (G.m === 'dead') return;
     if (G.m === 'postpinch') return;
     if (G.m === 'pinch' || G.m === 'pinchcrop') {
@@ -724,6 +726,7 @@
   });
   function endPtr(e) {
     clearTimeout(lpTimer);
+    if (touchPinch) return;
     if (!PT.has(e.pointerId)) return; PT.delete(e.pointerId); if (!G) return; if (G.m === 'dead') { if (!PT.size) G = null; return }
     if (G.m === 'postpinch') { if (!PT.size) G = null; return }
     if (G.m === 'pinchbg') { commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
@@ -800,6 +803,51 @@
     E.guides = []; E.dimGuides = null; G = null; draw();
   }
   cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+
+  // iOS Safari: handle two-finger canvas zoom through native Touch Events.
+  // This avoids Pointer Events compatibility transitions recentering the canvas at gesture end.
+  const touchPoint = t => local({ clientX:t.clientX, clientY:t.clientY });
+  const startTouchPinch = e => {
+    if (!E.doc || e.touches.length !== 2) return;
+    e.preventDefault();
+    const a = touchPoint(e.touches[0]), b = touchPoint(e.touches[1]);
+    const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }, distance = Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
+    const o = selObj(), crop = !!(E.crop && o?.t === 'img' && o.mid);
+    touchPinch = {
+      crop, o:crop?o:null, z0:crop?(o.z||1):V.z,
+      ox0:crop?(o.ox||0):0, oy0:crop?(o.oy||0):0, r0:crop?(o.r||0):0,
+      d0:distance, anchorDoc:toDoc(mid.x,mid.y)
+    };
+    lastPinchFocus = { doc:touchPinch.anchorDoc, screen:mid };
+    G = { m:'nativeTouchPinch' }; E.guides = [];
+  };
+  const moveTouchPinch = e => {
+    if (!touchPinch || e.touches.length < 2) return;
+    e.preventDefault();
+    const a = touchPoint(e.touches[0]), b = touchPoint(e.touches[1]);
+    const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }, distance = Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
+    const z = clamp(touchPinch.z0 * distance / touchPinch.d0, touchPinch.crop ? 1 : .03, 100);
+    if (touchPinch.crop) {
+      const o = touchPinch.o, im = A.prevImg(o.mid);
+      if (im) setImageZoomAt(o,im,touchPinch.anchorDoc,toDoc(mid.x,mid.y),z,{z:touchPinch.z0,ox:touchPinch.ox0,oy:touchPinch.oy0,r:touchPinch.r0});
+    } else {
+      V.x = mid.x - touchPinch.anchorDoc.x * z;
+      V.y = mid.y - touchPinch.anchorDoc.y * z;
+      V.z = z; lastPinchFocus = { doc:touchPinch.anchorDoc, screen:mid }; updZoom();
+    }
+    draw();
+  };
+  const endTouchPinch = e => {
+    if (!touchPinch || (e.type !== 'touchcancel' && e.touches.length >= 2)) return;
+    const wasCrop = touchPinch.crop;
+    touchPinch = null; PT.clear(); G = null; E.guides = []; E.dimGuides = null;
+    if (wasCrop) { commit(); renderInsp() }
+    draw();
+  };
+  cv.addEventListener('touchstart',startTouchPinch,{passive:false});
+  cv.addEventListener('touchmove',moveTouchPinch,{passive:false});
+  cv.addEventListener('touchend',endTouchPinch,{passive:false});
+  cv.addEventListener('touchcancel',endTouchPinch,{passive:false});
   cv.addEventListener('wheel', e => {
     e.preventDefault(); const lp = local(e); lastZoomPoint = lp;
     if (e.ctrlKey || e.metaKey) {
