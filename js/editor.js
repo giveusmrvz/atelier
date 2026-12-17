@@ -649,7 +649,7 @@
         V.x = pending.vx + dx; draw(); return;
       }
       // A selected photo background can still be reframed with a one-finger drag.
-      if (pending.wasSelected && bgFrame() && !(A.isMobile() && E.view === 'slide')) {
+      if (pending.wasSelected && bgFrame()) {
         const bg0 = { ...E.doc.bg }, o = bgFrame(), im = A.prevImg(bg0.mid);
         G = { m:'bgmove', o, bg0, p0:pending.p0, lp:pending.lp, moved:true };
         if (im) setImageZoomAt(o, im, pending.p0, toDoc(lp.x,lp.y), bg0.z||1, bg0);
@@ -829,6 +829,7 @@
     e.preventDefault();
     const a = touchPoint(e.touches[0]), b = touchPoint(e.touches[1]);
     const mid = { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }, distance = Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
+    lastPinchFocus = { doc:touchPinch.anchorDoc, screen:mid };
     const z = clamp(touchPinch.z0 * distance / touchPinch.d0, touchPinch.crop ? 1 : .03, 100);
     if (touchPinch.crop) {
       const o = touchPinch.o, im = A.prevImg(o.mid);
