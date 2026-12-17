@@ -83,7 +83,7 @@
   /* ---------- ouverture et fermeture ---------- */
   A.applyRemoteProject = p => {
     if (!E.doc || E.doc.id !== p?.id || E.dirty || E.saving) return false;
-    const d = clone(p);
+    const d = clone(p); delete d.grain;
     d.objs.forEach(o => { if (o.t === 'img' && o.path && !o.mid) o.mid = o.path });
     E.doc = d; E.sel = null; E.ms = []; E.multi = false; E.crop = false;
     E.panel = null; E.bgSelected = false; E.cur = clamp(E.cur, 0, d.n - 1);
@@ -95,13 +95,13 @@
   A.openProject = async id => {
     if (anim) { cancelAnimationFrame(anim); anim = 0 }
     const p = S.projects.find(x => x.id === id); if (!p || p.del) { location.hash = ''; return }
-    const d = clone(p);
+    const d = clone(p); delete d.grain;
     d.objs.forEach(o => { if (o.t === 'img' && o.path && !o.mid) o.mid = o.path }); // compat
     Object.assign(E, { doc: d, sel: null, cur: 0, hist: [], hi: -1, dirty: false, crop: false, panel: null, bgSelected: false });
     E.hist = [snap()]; E.hi = 0;
     $('#home').hidden = true; $('#auth').hidden = true; $('#ed').hidden = false; $('#pname').value = d.name; setStatus('ok'); updUndo();
     $('#ed').classList.toggle('design', isDesign());
-    setView(isDesign() ? 'slide' : (A.isMobile() ? 'slide' : E.view), true); resize(); fit(); refreshAll(); renderThumbs();
+    setView(isDesign() ? 'slide' : (A.isMobile() ? 'slide' : E.view), true); resize(); fit(); refreshAll(); renderThumbs(); refreshLegacyThumb();
     try { const vs = (await Store.listVersions(id)).sort((a, b) => b.at - a.at), cur = JSON.stringify(stripDoc(E.doc)); if (!vs.length || vs[0].data !== cur) await addVersion('Ouverture du projet') } catch (e) { }
   };
   A.closeEditor = () => { if (anim) { cancelAnimationFrame(anim); anim = 0 } save(); E.doc = null; E.crop = false; $('#ed').hidden = true; $('#home').hidden = false; A.closePop(); A.renderHome(true) };
@@ -234,7 +234,27 @@
     A.paintDoc(c,d,A.prevImg,{ viewport, excludeIds, ...(slide && A.isClassic(d) ? {slide:E.cur} : {}) });
     c.restore();
   }
-  A.on('img', () => { draw(); thumbsLater() }); A.on('font', () => { draw(); thumbsLater() });
+  let thumbRefreshTimer = 0, thumbRefreshDoc = null;
+  function refreshLegacyThumb() {
+    const d = E.doc;
+    if (!d || d.thumbVersion === 2) return;
+    const mids = [...new Set([d.bg?.mid, ...d.objs.filter(o => o.t === 'img').map(o => o.mid)].filter(Boolean))];
+    const images = mids.map(mid => A.prevImg(mid));
+    if (images.some(img => !img)) return; // wait until every source image has finished loading
+    clearTimeout(thumbRefreshTimer); thumbRefreshDoc = d;
+    thumbRefreshTimer = setTimeout(async () => {
+      if (E.doc !== d || thumbRefreshDoc !== d) return;
+      const thumb = A.makeThumb(d);
+      if (!thumb) return;
+      d.thumb = thumb; d.thumbVersion = 2;
+      const index = S.projects.findIndex(p => p.id === d.id);
+      if (index >= 0) {
+        S.projects[index] = { ...S.projects[index], thumb, thumbVersion:2 };
+        try { await Store.put('projects', S.projects[index]) } catch (e) { console.warn('Actualisation de la vignette', e) }
+      }
+    }, 350);
+  }
+  A.on('img', () => { draw(); thumbsLater(); refreshLegacyThumb() }); A.on('font', () => { draw(); thumbsLater() });
   function corners(o) { const c0x = o.x + o.w / 2, c0y = o.y + o.h / 2, a = (o.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => { const lx = sx * o.w / 2, ly = sy * o.h / 2; return { x: c0x + lx * c - ly * s, y: c0y + lx * s + ly * c } }) }
   function handles(o) {
     const cs = corners(o).map(scr), a = (o.r || 0) * Math.PI / 180, top = { x: (cs[0].x + cs[1].x) / 2, y: (cs[0].y + cs[1].y) / 2 };
@@ -1438,7 +1458,7 @@
       const image = selObj(), im = image?.t === 'img' && image.mid ? A.prevImg(image.mid) : null;
       if (image && im) { const p = zoomFocusIn(image); setImageZoomAt(image, im, p, p, v, { z:image.z||1, ox:image.ox||0, oy:image.oy||0, r:image.r||0 }); return }
     }
-    if (k === 'doc.grain') { delete d.grain; return } if (k === 'docGrid') { E.grid = v; draw(); return }
+    if (k === 'docGrid') { E.grid = v; draw(); return }
     const o = selObj(); if (!o) return;
     if (k.startsWith('adj.')) { o.adj = { ...(o.adj || {}), [k.slice(4)]: v }; return }
     if (k === 'hlOn') { o.hl = v ? (o.hl || '#A68BFF') : ''; return }
