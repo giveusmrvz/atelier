@@ -324,7 +324,7 @@
     if (!A.isClassic(d)) {
       if (bg) A.paintBg(c, d, 0, 0, get);
       for (const o of d.objs) {
-        if (!visible(o)) continue;
+        if (opt?.excludeIds?.has(o.id) || !visible(o)) continue;
         if (opt && opt.excludeSlide != null) { const left = opt.excludeSlide * d.w, right = left + d.w, b = { l:o.x, r:o.x+o.w }; if (!(o.r || 0) && b.l >= left && b.r <= right) continue }
         A.paintObj(c, o, get, opt);
       }
@@ -339,7 +339,7 @@
       if (viewport && (sx > viewport.r || sx + d.w < viewport.l || d.h < viewport.t || 0 > viewport.b)) continue;
       c.save(); c.beginPath(); c.rect(sx, 0, d.w, d.h); c.clip();
       if (bg) A.paintBg(c, d, sx, d.w, get);
-      for (const o of d.objs) if (A.slideOf(d, o) === i && visible(o)) A.paintObj(c, o, get, opt);
+      for (const o of d.objs) if (!opt?.excludeIds?.has(o.id) && A.slideOf(d, o) === i && visible(o)) A.paintObj(c, o, get, opt);
       if (bg) paintGrain(c, d, sx, d.w);
       c.restore();
     }
