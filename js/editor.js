@@ -202,9 +202,23 @@
     if (o._bg) Object.assign(E.doc.bg, { z:target.z, ox, oy });
     else Object.assign(o, { z:target.z, ox, oy });
   }
-  let raf = 0;
+  let raf = 0, dragRenderCache = null;
   function draw() { if (!E.doc || raf) return; raf = requestAnimationFrame(() => { raf = 0; paint() }) }
   A.draw = draw;
+  function paintArtBase(c, d, viewport, excludeIds = null) {
+    const TW = d.w * d.n, slide = E.view === 'slide', fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
+    const k = DPR * V.z, R = 14 / V.z;
+    c.setTransform(k,0,0,k,DPR*V.x,DPR*V.y); A.setRK(k);
+    if (slide) {
+      const ghostOpt = { viewport, excludeSlide:E.cur, excludeIds };
+      c.save(); A.rr(c,0,0,TW,d.h,R); c.clip(); c.globalAlpha=.28; A.paintDoc(c,d,A.prevImg,ghostOpt); c.restore();
+    }
+    c.save(); c.shadowColor='rgba(0,0,0,.55)'; c.shadowBlur=18*DPR; c.shadowOffsetY=6*DPR;
+    c.fillStyle=d.bg.type==='none'?checker(c):'#1A1816'; A.rr(c,fx0,0,fw,d.h,R); c.fill(); c.restore();
+    c.save(); A.rr(c,fx0,0,fw,d.h,R); c.clip();
+    A.paintDoc(c,d,A.prevImg,{ viewport, excludeIds, ...(slide && A.isClassic(d) ? {slide:E.cur} : {}) });
+    c.restore();
+  }
   A.on('img', () => { draw(); thumbsLater() }); A.on('font', () => { draw(); thumbsLater() });
   function corners(o) { const c0x = o.x + o.w / 2, c0y = o.y + o.h / 2, a = (o.r || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => { const lx = sx * o.w / 2, ly = sy * o.h / 2; return { x: c0x + lx * c - ly * s, y: c0y + lx * s + ly * c } }) }
   function handles(o) {
@@ -225,11 +239,34 @@
     c.imageSmoothingQuality = moving ? 'medium' : 'high';
     const R = 14 / V.z, slide = E.view === 'slide';
     const viewport = { l:(-V.x)/V.z-28, t:(-V.y)/V.z-28, r:(cv.clientWidth-V.x)/V.z+28, b:(cv.clientHeight-V.y)/V.z+28 };
-    const paintOpt = { viewport, ...(slide && A.isClassic(d) ? { slide:E.cur } : {}) };
-    if (slide) { const ghostOpt = { viewport, excludeSlide:E.cur }; c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg, ghostOpt); c.restore() }
-    const fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
-    c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = (moving ? 18 : 50) * DPR; c.shadowOffsetY = (moving ? 6 : 14) * DPR; c.fillStyle = d.bg.type === 'none' ? checker(c) : '#1A1816'; A.rr(c, fx0, 0, fw, d.h, R); c.fill(); c.restore();
-    c.save(); A.rr(c, fx0, 0, fw, d.h, R); c.clip(); A.paintDoc(c, d, A.prevImg, paintOpt); c.restore();
+    const dragMode = G && G.moved && ['move','mmove','res','w','rot','crop'].includes(G.m);
+    const movingIds = dragMode
+      ? new Set(G.m === 'mmove' ? G.list.map(o=>o.id) : G.o ? [G.o.id] : [])
+      : null;
+    const dragObjects = movingIds?.size ? d.objs.filter(o=>movingIds.has(o.id)) : [];
+    if (dragObjects.length) {
+      const valid = dragRenderCache && dragRenderCache.gesture === G &&
+        dragRenderCache.width === cv.width && dragRenderCache.height === cv.height &&
+        dragRenderCache.x === V.x && dragRenderCache.y === V.y && dragRenderCache.z === V.z &&
+        dragRenderCache.slide === E.cur && dragRenderCache.doc === d;
+      if (!valid) {
+        const surface = document.createElement('canvas');
+        surface.width = cv.width; surface.height = cv.height;
+        const sc = surface.getContext('2d');
+        sc.setTransform(1,0,0,1,0,0); sc.clearRect(0,0,surface.width,surface.height);
+        paintArtBase(sc,d,viewport,movingIds);
+        dragRenderCache = { gesture:G, canvas:surface, width:cv.width, height:cv.height, x:V.x, y:V.y, z:V.z, slide:E.cur, doc:d };
+      }
+      c.setTransform(1,0,0,1,0,0); c.clearRect(0,0,cv.width,cv.height); c.drawImage(dragRenderCache.canvas,0,0);
+      c.setTransform(k,0,0,k,DPR*V.x,DPR*V.y); A.setRK(k);
+      c.save();
+      if (slide) { A.rr(c,E.cur*d.w,0,d.w,d.h,R); c.clip() }
+      for (const o of dragObjects) A.paintObj(c,o,A.prevImg);
+      c.restore();
+    } else {
+      dragRenderCache = null;
+      paintArtBase(c,d,viewport);
+    }
     if (E.crop) { const o = selObj(); if (o && o.t === 'img' && o.mid) { const im = A.prevImg(o.mid); if (im) { c.save(); c.translate(o.x + o.w / 2, o.y + o.h / 2); c.rotate((o.r || 0) * Math.PI / 180); if (o.fx) c.scale(-1, 1); const g = A.imgDraw(o, im); c.globalAlpha = .35; c.drawImage(im, g.dx, g.dy, g.iw, g.ih); c.restore() } } }
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     const sw = d.w * V.z, sh = d.h * V.z;
