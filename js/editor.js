@@ -117,6 +117,7 @@
   /* ---------- dessin ---------- */
   let lastCanvasSize = { w:cv.clientWidth, h:cv.clientHeight };
   function resize(preserveFocus = true) {
+    if (anim) { cancelAnimationFrame(anim); anim = 0 }
     const r = cv.getBoundingClientRect(), w = cv.clientWidth, h = cv.clientHeight;
     const focus = preserveFocus && E.doc && V.z > 0
       ? (lastPinchFocus || { doc:toDoc(lastCanvasSize.w/2,lastCanvasSize.h/2), screen:{x:w/2,y:h/2} })
@@ -136,7 +137,7 @@
     return { x: left, y: top, w: Math.max(80, W - left - right), h: Math.max(80, H - top - bot) };
   };
   function fit(all) {
-    if (!E.doc) return; lastPinchFocus = null; const d = E.doc, a = area(), TW = d.w * d.n;
+    if (!E.doc) return; if (anim) { cancelAnimationFrame(anim); anim = 0 } lastPinchFocus = null; const d = E.doc, a = area(), TW = d.w * d.n;
     if (E.view === 'slide') { const z = Math.min(a.w / d.w, a.h / d.h) * .94; V.z = z; V.x = a.x + (a.w - d.w * z) / 2 - E.cur * d.w * z; V.y = a.y + (a.h - d.h * z) / 2 + 8 }
     else {
       const zA = Math.min(a.w / TW, a.h / d.h), zH = a.h / d.h; let z = zA;
