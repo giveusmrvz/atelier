@@ -157,7 +157,7 @@ window.A = window.A || {};
       for (const r of data) {
         if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
         const k = key(r.kind, r.id, userId); seen.add(k);
-        if (queued.has(k)) continue; // une modification locale attend d'être envoyée : elle gagne
+        if (queued.has(k) || await IDB.get('queue', k)) continue; // une modification locale, même arrivée pendant le pull, gagne
         // Queues protect local edits. When there is no queued local write,
         // the cloud copy is authoritative; client clocks are not comparable.
         await IDB.put('items', { k, kind: r.kind, data: r.data });
@@ -165,7 +165,7 @@ window.A = window.A || {};
       // éléments supprimés sur un autre appareil, après récupération complète de toutes les pages
       for (const r of await IDB.all('items')) {
         if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
-        if (r.k.startsWith(itemPrefix) && r.kind !== 'versions' && !seen.has(r.k) && !queued.has(r.k)) await IDB.del('items', r.k);
+        if (r.k.startsWith(itemPrefix) && r.kind !== 'versions' && !seen.has(r.k) && !queued.has(r.k) && !await IDB.get('queue', r.k)) await IDB.del('items', r.k);
       }
       if (A.S.user?.id !== userId) throw new Error('Le compte a changé pendant le chargement.');
       return this.loadLocal(userId);
@@ -174,15 +174,18 @@ window.A = window.A || {};
       const userId = A.S.user?.id; if (!userId) throw new Error('Une session est nécessaire pour enregistrer ces données.');
       const data = A.clone(obj); if (!data.up) data.up = Date.now();
       const k = key(kind, data.id, userId);
+      const t = Date.now();
+      // Queue first: a simultaneous cloud pull must see the pending write before it can replace local data.
+      await IDB.put('queue', { k, op: 'put', kind, id: data.id, data, t });
       await IDB.put('items', { k, kind, data });
-      await IDB.put('queue', { k, op: 'put', kind, id: data.id, data, t: Date.now() });
       this.kick();
     },
     async del(kind, id) {
       const userId = A.S.user?.id; if (!userId) throw new Error('Une session est nécessaire pour supprimer ces données.');
       const k = key(kind, id, userId);
+      const t = Date.now();
+      await IDB.put('queue', { k, op: 'del', kind, id, t });
       await IDB.del('items', k);
-      await IDB.put('queue', { k, op: 'del', kind, id, t: Date.now() });
       this.kick();
     },
     async listVersions(pid) {
