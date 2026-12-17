@@ -149,10 +149,6 @@
   };
 
   const hexA = (h, a) => { const c = (h || '#000').replace('#', ''); return `rgba(${parseInt(c.slice(0, 2), 16)},${parseInt(c.slice(2, 4), 16)},${parseInt(c.slice(4, 6), 16)},${a})` };
-  let NOISE = null;
-  const noise = () => { if (NOISE) return NOISE; const n = document.createElement('canvas'); n.width = n.height = 256; const g = n.getContext('2d'), im = g.createImageData(256, 256); for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255 | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255 } g.putImageData(im, 0, 0); return NOISE = n };
-  const paintGrain = (c, d, x0, W) => { if (!d.grain) return; c.save(); c.globalAlpha = d.grain / 100 * .35; c.globalCompositeOperation = 'overlay'; const pt = c.createPattern(noise(), 'repeat'); const s = Math.max(1, d.w / 1080 * 1.4); c.translate(x0, 0); c.scale(s, s); c.fillStyle = pt; c.fillRect(0, 0, W / s, d.h / s); c.restore() };
-
   /* ---------- texte ---------- */
   A.fontOf = o => `${o.it ? 'italic ' : ''}${o.fw || 700} ${o.fs}px "${o.ff}", Geist, Inter, sans-serif`;
   A.layout = (c, o) => {
