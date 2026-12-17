@@ -195,7 +195,6 @@
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
     const k = DPR * V.z; c.setTransform(k, 0, 0, k, DPR * V.x, DPR * V.y); A.setRK(k); c.imageSmoothingQuality = 'high';
     const R = 14 / V.z, slide = E.view === 'slide';
-    { const so = selObj(); if (so && !so.hid) { c.save(); c.globalAlpha = .22; A.paintObj(c, so, A.prevImg); c.restore() } }
     if (slide) { c.save(); A.rr(c, 0, 0, TW, d.h, R); c.clip(); c.globalAlpha = .28; A.paintDoc(c, d, A.prevImg); c.restore() }
     const fx0 = slide ? E.cur * d.w : 0, fw = slide ? d.w : TW;
     c.save(); c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 50 * DPR; c.shadowOffsetY = 14 * DPR; c.fillStyle = d.bg.type === 'none' ? checker(c) : '#1A1816'; A.rr(c, fx0, 0, fw, d.h, R); c.fill(); c.restore();
@@ -208,7 +207,7 @@
     c.setLineDash([]); c.font = '500 11px "Geist Mono", ui-monospace, monospace'; c.textAlign = 'center'; c.textBaseline = 'bottom';
     for (let i = 0; i < d.n; i++) { c.fillStyle = i === E.cur ? '#A68BFF' : 'rgba(243,238,230,.4)'; c.fillText(String(i + 1).padStart(2, '0'), V.x + (i + .5) * sw, V.y - 10) }
     for (let i = 0; i < d.n; i++) {
-      if (!slideEmpty(i) || (slide && i !== E.cur)) continue;
+      if ((slide && i !== E.cur) || !slideEmpty(i)) continue;
       const cxs = V.x + (i + .5) * sw, cys = V.y + sh / 2, r = Math.min(28, sw * .12);
       c.fillStyle = 'rgba(166,139,255,.9)'; c.beginPath(); c.arc(cxs, cys - 10, r, 0, Math.PI * 2); c.fill();
       c.strokeStyle = '#0F0E0C'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(cxs - r * .38, cys - 10); c.lineTo(cxs + r * .38, cys - 10); c.moveTo(cxs, cys - 10 - r * .38); c.lineTo(cxs, cys - 10 + r * .38); c.stroke();
@@ -340,8 +339,9 @@
     const mx = d.w * (portrait ? .07 : square ? .06 : .05), my = d.h * (portrait ? .12 : square ? .06 : .07), mb = d.h * (portrait ? .19 : square ? .06 : .07);
     const X = [si * d.w, si * d.w + mx, si * d.w + d.w / 2, (si + 1) * d.w - mx, (si + 1) * d.w], Y = [0, my, d.h / 2, d.h - mb, d.h];
     const peers = d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid && slideOf(q) === si);
+    const peerBounds = peers.map(q => ({ q, b: aabb(q) }));
     E.guides = [];
-    for (const q of peers) { const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
+    for (const { b } of peerBounds) { X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
     const cx0 = (bx.l + bx.r) / 2, cy0 = (bx.t + bx.b) / 2;
     let dx = null, gx = null, dy = null, gy = null, gapX = null, gapY = null;
     const takeX = (delta, target, gap) => { if (Math.abs(delta) < th && (dx == null || Math.abs(delta) < Math.abs(dx))) { dx = delta; gx = target; gapX = gap || null } };
@@ -349,31 +349,36 @@
     for (const x of X) for (const edge of [bx.l, cx0, bx.r]) takeX(x - edge, x, null);
     for (const y of Y) for (const edge of [bx.t, cy0, bx.b]) takeY(y - edge, y, null);
     const overlaps = (a1, a2, b1, b2) => Math.min(a2, b2) - Math.max(a1, b1) > -th;
-    for (let i = 0; i < peers.length; i++) for (let j = i + 1; j < peers.length; j++) {
-      const a = aabb(peers[i]), b = aabb(peers[j]);
-      if (overlaps(a.t, a.b, b.t, b.b) && overlaps(bx.t, bx.b, a.t, a.b) && overlaps(bx.t, bx.b, b.t, b.b)) {
-        const [left, right] = a.l <= b.l ? [a, b] : [b, a], space = right.l - left.r, free = space - (bx.r - bx.l);
-        if (free >= 0) {
-          const half = free / 2, target = left.r + half;
-          takeX(target - bx.l, target, { gapX: { a: left.r, b: target, c: target + (bx.r - bx.l), d: right.l, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
-        }
-        if (space >= 0) {
-          const before = left.l - space - (bx.r - bx.l), after = right.r + space;
-          takeX(before - bx.l, before, { gapX: { a: before + (bx.r - bx.l), b: left.l, c: left.r, d: right.l, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
-          takeX(after - bx.l, after, { gapX: { a: right.r, b: after, c: left.r, d: right.l, y: (Math.max(bx.t, left.t, right.t) + Math.min(bx.b, left.b, right.b)) / 2 } });
-        }
+    // Equal-spacing candidates only need neighbours in the same visual row or column.
+    // Sorting once avoids the old all-pairs O(n²) work on every pointer movement.
+    const rowPeers = peerBounds.filter(({ b }) => overlaps(bx.t, bx.b, b.t, b.b)).sort((a, b) => a.b.l - b.b.l);
+    for (let i = 0; i < rowPeers.length - 1; i++) {
+      const a = rowPeers[i].b, b = rowPeers[i + 1].b;
+      if (!overlaps(a.t, a.b, b.t, b.b)) continue;
+      const [left, right] = a.l <= b.l ? [a, b] : [b, a], space = right.l - left.r, free = space - (bx.r - bx.l);
+      if (free >= 0) {
+        const half = free / 2, target = left.r + half;
+        takeX(target - bx.l, target, { gapX: { a:left.r, b:target, c:target+(bx.r-bx.l), d:right.l, y:(Math.max(bx.t,left.t,right.t)+Math.min(bx.b,left.b,right.b))/2 } });
       }
-      if (overlaps(a.l, a.r, b.l, b.r) && overlaps(bx.l, bx.r, a.l, a.r) && overlaps(bx.l, bx.r, b.l, b.r)) {
-        const [top, bottom] = a.t <= b.t ? [a, b] : [b, a], space = bottom.t - top.b, free = space - (bx.b - bx.t);
-        if (free >= 0) {
-          const half = free / 2, target = top.b + half;
-          takeY(target - bx.t, target, { gapY: { a: top.b, b: target, c: target + (bx.b - bx.t), d: bottom.t, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
-        }
-        if (space >= 0) {
-          const before = top.t - space - (bx.b - bx.t), after = bottom.b + space;
-          takeY(before - bx.t, before, { gapY: { a: before + (bx.b - bx.t), b: top.t, c: top.b, d: bottom.t, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
-          takeY(after - bx.t, after, { gapY: { a: bottom.b, b: after, c: top.b, d: bottom.t, x: (Math.max(bx.l, top.l, bottom.l) + Math.min(bx.r, top.r, bottom.r)) / 2 } });
-        }
+      if (space >= 0) {
+        const before = left.l - space - (bx.r - bx.l), after = right.r + space;
+        takeX(before - bx.l, before, { gapX: { a:before+(bx.r-bx.l), b:left.l, c:left.r, d:right.l, y:(Math.max(bx.t,left.t,right.t)+Math.min(bx.b,left.b,right.b))/2 } });
+        takeX(after - bx.l, after, { gapX: { a:right.r, b:after, c:left.r, d:right.l, y:(Math.max(bx.t,left.t,right.t)+Math.min(bx.b,left.b,right.b))/2 } });
+      }
+    }
+    const colPeers = peerBounds.filter(({ b }) => overlaps(bx.l, bx.r, b.l, b.r)).sort((a, b) => a.b.t - b.b.t);
+    for (let i = 0; i < colPeers.length - 1; i++) {
+      const a = colPeers[i].b, b = colPeers[i + 1].b;
+      if (!overlaps(a.l, a.r, b.l, b.r)) continue;
+      const [top, bottom] = a.t <= b.t ? [a, b] : [b, a], space = bottom.t - top.b, free = space - (bx.b - bx.t);
+      if (free >= 0) {
+        const half = free / 2, target = top.b + half;
+        takeY(target - bx.t, target, { gapY: { a:top.b, b:target, c:target+(bx.b-bx.t), d:bottom.t, x:(Math.max(bx.l,top.l,bottom.l)+Math.min(bx.r,top.r,bottom.r))/2 } });
+      }
+      if (space >= 0) {
+        const before = top.t - space - (bx.b - bx.t), after = bottom.b + space;
+        takeY(before - bx.t, before, { gapY: { a:before+(bx.b-bx.t), b:top.t, c:top.b, d:bottom.t, x:(Math.max(bx.l,top.l,bottom.l)+Math.min(bx.r,top.r,bottom.r))/2 } });
+        takeY(after - bx.t, after, { gapY: { a:bottom.b, b:after, c:top.b, d:bottom.t, x:(Math.max(bx.l,top.l,bottom.l)+Math.min(bx.r,top.r,bottom.r))/2 } });
       }
     }
     if (dx != null) { o.x += dx; E.guides.push({ x: gx }); if (gapX) E.guides.push(gapX) }
