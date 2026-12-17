@@ -312,10 +312,21 @@ window.A = window.A || {};
   const IMG = new Map();
   A.IMG = IMG;
   A.prevImg = mid => {
-    let e = IMG.get(mid); if (e) return e.img || null;
-    IMG.set(mid, e = {});
-    const m = A.mediaById(mid); if (!m) { e.err = 1; return null }
-    Store.getBlob(m.path).then(A.decode).then(b => { e.img = A.scaleTo(b, 2048); A.emit('img', mid) }).catch(() => { e.err = 1 });
+    let e = IMG.get(mid);
+    if (e?.img) return e.img;
+    if (e?.loading) return null;
+    // Do not permanently cache a missing metadata record: another device may
+    // still be syncing the media row before the project row becomes visible.
+    const m = A.mediaById(mid);
+    if (!m) return null;
+    if (e?.retryAt && e.retryAt > Date.now()) return null;
+    e = { loading:true, retryAt:0 }; IMG.set(mid, e);
+    Store.getBlob(m.path).then(A.decode).then(b => {
+      e.img = A.scaleTo(b, 2048); e.loading = false; e.err = 0;
+      A.emit('img', mid);
+    }).catch(() => {
+      e.err = 1; e.loading = false; e.retryAt = Date.now() + 5000;
+    });
     return null;
   };
 })(window.A);
