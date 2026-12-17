@@ -494,7 +494,7 @@
     if (t) E.bgSelected = false;
     if (t && e.pointerType === 'touch' && !E.multi) lpTimer = setTimeout(() => { if (G && !G.moved && PT.size === 1) { if (E.sel !== t.id) { E.sel = null; E.ms = [] } E.multi = true; toggleMulti(t); A.buzz?.(25);  G = { m: 'dead' } } }, 480);
     if (t && (e.shiftKey || E.multi)) { if (e.pointerType === 'mouse') { toggleMulti(t); G = { m: 'dead' }; return } G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tapMulti: t }; return }
-    if (t && isMulti() && E.ms.includes(t.id) && !E.multi) { const list = selSet(); G = { m:'mmove', list, o0s:list.map(clone), snapCache:makeSnapCache(new Set(list)), p0:p, lp, moved:false }; return }
+    if (t && isMulti() && E.ms.includes(t.id) && !E.multi) { const list = selSet(); G = { m:'mmove', list, o0s:list.map(clone), snapCache:makeSnapCache(new Set(list)), p0:p, lp, moved:false, wasSelected:true }; return }
     if (e.altKey && hs.length > 1 && o) { const k = hs.indexOf(o); t = hs[(k + 1) % hs.length] }
     if (t && e.pointerType !== 'mouse' && t.id !== E.sel) { G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tap: t }; return }
     if (t && E.view === 'slide' && slideAt(p) !== E.cur && slideAt(p) != null) { G = { m: 'swipe', lp, pd: p, vx: V.x, vy: V.y, moved: false }; return }
@@ -502,7 +502,13 @@
       const wasSelected = t.id === E.sel || (isMulti() && E.ms.includes(t.id));
       const now = Date.now(), dbl = selectedTextDoubleTap || (!cycled && wasSelected && now - lastTap < 320); lastTap = now;
       if (t.id !== E.sel) select(t.id);
-      G = { m: 'move', o: t, o0: clone(t), snapCache:makeSnapCache(new Set([t])), p0: p, lp, moved: false, dbl, wasSel:wasSelected }; return;
+      if (E.ms && E.ms.length > 1 && !E.multi) {
+        const list = selSet();
+        G = { m:'mmove', list, o0s:list.map(clone), snapCache:makeSnapCache(new Set(list)), p0:p, lp, moved:false, wasSelected };
+      } else {
+        G = { m:'move', o:t, o0:clone(t), snapCache:makeSnapCache(new Set([t])), p0:p, lp, moved:false, dbl, wasSel:wasSelected };
+      }
+      return;
     }
     if (E.multi) {
       const si = slideAt(p);
@@ -635,7 +641,8 @@
     if (G.m === 'pinchobj' && G.list) { G.list.forEach(m => { if (m.t === 'text') m.fs = Math.round(m.fs * 10) / 10 }); commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'mmove') {
       if (G.moved) commit();
-      else { E.sel = null; E.ms = []; E.multi = false; E.panel = null; E.bgSelected = false; refreshAll() }
+      else if (G.wasSelected) { E.sel = null; E.ms = []; E.multi = false; E.panel = null; E.bgSelected = false; refreshAll() }
+      else refreshAll();
       E.guides = []; G = null; draw(); return;
     }
     if (G.m === 'pinchobj') { if (G.o.t === 'text') G.o.fs = Math.round(G.o.fs * 10) / 10; commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
