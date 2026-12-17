@@ -234,8 +234,6 @@
       c.setLineDash([]);
       c.restore();
     }
-
-    }
     if (G?.m === 'selectbox' && G.p0 && G.p1) {
       const p0 = scr(G.p0), p1 = scr(G.p1), x = Math.min(p0.x, p1.x), y = Math.min(p0.y, p1.y), w = Math.abs(p1.x - p0.x), h = Math.abs(p1.y - p0.y);
       c.save(); c.fillStyle = 'rgba(166,139,255,.13)'; c.strokeStyle = '#A68BFF'; c.lineWidth = 1.5; c.setLineDash([6, 4]); c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h); c.restore();
