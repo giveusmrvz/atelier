@@ -2,7 +2,7 @@
 (function (A) {
   'use strict';
   const { $, $$, esc, clone, uid, clamp, S, Store } = A;
-  const E = A.E = { doc: null, sel: null, hist: [], hi: -1, dirty: false, saving: false, again: false, cur: 0, guides: [], dimGuides: null, crop: false, panel: null, view: A.LS.get('atelier.view') || (A.isMobile() ? 'slide' : 'canvas') };
+  const E = A.E = { doc: null, sel: null, hist: [], hi: -1, dirty: false, saving: false, again: false, cur: 0, guides: [], dimGuides: null, crop: false, panel: null, view: A.LS.get('atelier.view') || (A.isMobile() ? 'slide' : 'canvas'), bgSelected: false };
   const V = A.V = { z: .3, x: 0, y: 0 };
   const cv = $('#cv'), cx = cv.getContext('2d');
   $('#ed').addEventListener('scroll', e => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0 });
@@ -85,7 +85,7 @@
     const p = S.projects.find(x => x.id === id); if (!p || p.del) { location.hash = ''; return }
     const d = clone(p);
     d.objs.forEach(o => { if (o.t === 'img' && o.path && !o.mid) o.mid = o.path }); // compat
-    Object.assign(E, { doc: d, sel: null, cur: 0, hist: [], hi: -1, dirty: false, crop: false, panel: null });
+    Object.assign(E, { doc: d, sel: null, cur: 0, hist: [], hi: -1, dirty: false, crop: false, panel: null, bgSelected: false });
     E.hist = [snap()]; E.hi = 0;
     $('#home').hidden = true; $('#auth').hidden = true; $('#ed').hidden = false; $('#pname').value = d.name; setStatus('ok'); updUndo();
     $('#ed').classList.toggle('design', isDesign());
@@ -147,6 +147,12 @@
   const zoomAt = (px, py, f) => { const z = clamp(V.z * f, .03, 100); V.x = px - (px - V.x) * z / V.z; V.y = py - (py - V.y) * z / V.z; V.z = z; draw(); updZoom() };
   const toDoc = (px, py) => ({ x: (px - V.x) / V.z, y: (py - V.y) / V.z });
   const scr = p => ({ x: V.x + p.x * V.z, y: V.y + p.y * V.z });
+  function bgFrame() {
+    const d = E.doc, b = d?.bg;
+    if (!d || b?.type !== 'img' || !b.mid) return null;
+    const classic = A.isClassic(d), x = classic ? E.cur * d.w : 0;
+    return { id:'__atelier_background__', _bg:true, t:'img', x, y:0, w:classic ? d.w : d.w*d.n, h:d.h, r:b.r||0, z:b.z||1, ox:b.ox||0, oy:b.oy||0, mid:b.mid, fx:!!b.fx, fy:!!b.fy };
+  }
   function imageLocalPoint(o, point, rotation = o.r || 0) {
     const dx = point.x - (o.x + o.w / 2), dy = point.y - (o.y + o.h / 2), a = rotation * Math.PI / 180;
     let x = dx * Math.cos(a) + dy * Math.sin(a), y = -dx * Math.sin(a) + dy * Math.cos(a);
@@ -280,7 +286,7 @@
       A.rr(c, p0.x - 7, p0.y - 7, p1.x - p0.x + 14, p1.y - p0.y + 14, 10); c.stroke();
       c.restore();
     }
-    const o = isMulti() ? null : selObj();
+    const o = isMulti() ? null : (E.bgSelected ? bgFrame() : selObj());
     if (o && !o.hid) {
       const cs = corners(o).map(scr); c.strokeStyle = '#A68BFF'; c.lineWidth = 2; c.beginPath(); cs.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); c.stroke();
       if (!o.lk && !E.crop) {
@@ -312,6 +318,7 @@
   }
   function selBox(list = selSet()) { const bs = list.map(aabb); return { l: Math.min(...bs.map(b => b.l)), r: Math.max(...bs.map(b => b.r)), t: Math.min(...bs.map(b => b.t)), b: Math.max(...bs.map(b => b.b)) } }
   function select(id, opts = {}) {
+    E.bgSelected = false;
     if (E.sel !== id) { E.crop = false; E.msheet = false } E.sel = id; const o = selObj();
     E.ms = o && o.g ? E.doc.objs.filter(x => x.g === o.g).map(x => x.id) : [];
     if (!id) E.multi = false;
@@ -380,6 +387,7 @@
     if (PT.size === 2) {
       const [a, b] = [...PT.values()]; if (G && G.moved && G.m !== 'pan' && G.m !== 'swipe') commit();
       const mid = toDoc((a.x + b.x) / 2, (a.y + b.y) / 2);
+      if (E.bgSelected && bgFrame()) { G = { m:'pinchbg', o:bgFrame(), bg0:{...E.doc.bg}, d0:Math.hypot(a.x-b.x,a.y-b.y), anchorDoc:mid }; E.guides=[]; return }
       if (isMulti() && !E.crop) { const list = selSet().filter(x => !x.lk), hh = [...hits(mid), ...hits(toDoc(a.x, a.y)), ...hits(toDoc(b.x, b.y))]; if (list.some(x => hh.includes(x))) { const bx = selBox(list); G = { m: 'pinchobj', list, o0s: list.map(clone), d0: Math.hypot(a.x - b.x, a.y - b.y), cx: (bx.l + bx.r) / 2, cy: (bx.t + bx.b) / 2 }; E.guides = []; return } }
       const o = selObj(), distance = Math.hypot(a.x - b.x, a.y - b.y), midScreen = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, midDoc = toDoc(midScreen.x, midScreen.y);
       const onSel = o && !o.lk && !o.hid && (hits(mid).includes(o) || hits(toDoc(a.x, a.y)).includes(o) || hits(toDoc(b.x, b.y)).includes(o));
@@ -387,14 +395,18 @@
       E.guides = []; return;
     }
     if (PT.size > 2) return;
-    const p = toDoc(lp.x, lp.y), o = isMulti() ? null : selObj(), R = e.pointerType === 'touch' ? 22 : 12;
+    const p = toDoc(lp.x, lp.y), o = isMulti() ? null : (E.bgSelected ? bgFrame() : selObj()), R = e.pointerType === 'touch' ? 22 : 12;
     if (E.pip) { pickColorAt(p); G = { m: 'dead' }; return }
     if (E.crop && o) { if (hits(p).includes(o) || true) { G = { m: 'crop', o, lp, ox: o.ox || 0, oy: o.oy || 0, moved: false }; return } }
     if (o && !o.lk && !o.hid) {
       const h = handles(o).find(h => Math.hypot(h.x - lp.x, h.y - lp.y) < R);
       if (h) {
         const o0 = clone(o), cs = corners(o);
-        if (h.t === 'rot') G = { m: 'rot', o, o0 };
+        if (o._bg) {
+          const center = { x:o.x+o.w/2, y:o.y+o.h/2 };
+          if (h.t === 'rot') G = { m:'bgrot', o, bg0:{...E.doc.bg}, center, angle0:Math.atan2(p.y-center.y,p.x-center.x)*180/Math.PI };
+          else G = { m:'bgzoom', o, bg0:{...E.doc.bg}, center, anchorDoc:p, dist0:Math.hypot(p.x-center.x,p.y-center.y) };
+        } else if (h.t === 'rot') G = { m: 'rot', o, o0 };
         else if (h.t === 'w') G = { m: 'w', o, o0, fix: { x: (cs[0].x + cs[3].x) / 2, y: (cs[0].y + cs[3].y) / 2 } };
         else G = { m: 'res', o, o0, i: h.i, fix: cs[(h.i + 2) % 4] };
         G.lp = lp; return;
@@ -421,6 +433,7 @@
       }
     } else lastHitCycle = null;
     clearTimeout(lpTimer);
+    if (t) E.bgSelected = false;
     if (t && e.pointerType === 'touch' && !E.multi) lpTimer = setTimeout(() => { if (G && !G.moved && PT.size === 1) { if (E.sel !== t.id) { E.sel = null; E.ms = [] } E.multi = true; toggleMulti(t); A.buzz?.(25);  G = { m: 'dead' } } }, 480);
     if (t && (e.shiftKey || E.multi)) { if (e.pointerType === 'mouse') { toggleMulti(t); G = { m: 'dead' }; return } G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false, tapMulti: t }; return }
     if (t && isMulti() && E.ms.includes(t.id) && !E.multi) { const list = selSet(); G = { m: 'mmove', list, o0s: list.map(clone), p0: p, lp, moved: false }; return }
@@ -437,6 +450,13 @@
       G = { m: 'selectbox', lp, p0: p, p1: p, slide: si == null ? visSlide() : si, moved: false };
       return;
     }
+    const bg = bgFrame(), bgSlide = slideAt(p);
+    if (bg && bgSlide != null) {
+      E.cur = bgSlide; E.sel = null; E.ms = []; E.multi = false; E.bgSelected = true; E.panel = 'doc';
+      G = { m:'bgmove', o:bgFrame(), bg0:{...E.doc.bg}, p0:p, lp, moved:false };
+      refreshAll(); return;
+    }
+    E.bgSelected = false;
     G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, pd: p, vx: V.x, vy: V.y, moved: false };
   });
   cv.addEventListener('contextmenu', e => {
@@ -451,11 +471,12 @@
   });
   cv.addEventListener('pointermove', e => {
     if (!PT.has(e.pointerId) || !G) return; const lp = local(e); PT.set(e.pointerId, lp); if (G.m === 'dead') return;
-    if (G.m === 'pinch' || G.m === 'pinchcrop' || G.m === 'pinchobj') {
+    if (G.m === 'pinch' || G.m === 'pinchcrop' || G.m === 'pinchobj' || G.m === 'pinchbg') {
       if (PT.size < 2) return; const [a, b] = [...PT.values()], dd = Math.hypot(a.x - b.x, a.y - b.y);
-      if (G.m === 'pinchcrop') {
-        const im = A.prevImg(G.o.mid), mid = toDoc((a.x + b.x) / 2, (a.y + b.y) / 2);
-        setImageZoomAt(G.o, im, G.anchorDoc, mid, G.z0 * dd / G.d0, { z:G.z0, ox:G.ox0, oy:G.oy0, r:G.r0 });
+      if (G.m === 'pinchcrop' || G.m === 'pinchbg') {
+        const base = G.m === 'pinchbg' ? G.bg0 : { z:G.z0, ox:G.ox0, oy:G.oy0, r:G.r0 };
+        const im = A.prevImg(base.mid || G.o.mid), mid = toDoc((a.x + b.x) / 2, (a.y + b.y) / 2);
+        setImageZoomAt(G.o, im, G.anchorDoc, mid, (base.z || 1) * dd / G.d0, base);
         draw(); return;
       }
       if (G.m === 'pinchobj' && G.list) {
@@ -475,6 +496,21 @@
     if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 3) { G.moved = true; clearTimeout(lpTimer) }
     if (G.m === 'pan') { if (G.moved) { V.x = G.vx + lp.x - G.lp.x; V.y = G.vy + lp.y - G.lp.y; draw() } return }
     if (G.m === 'swipe') { if (G.moved) { V.x = G.vx + (lp.x - G.lp.x); draw() } return }
+    if (G.m === 'bgmove' || G.m === 'bgzoom') {
+      if (!G.moved) return;
+      const im = A.prevImg(G.bg0.mid), dest = toDoc(lp.x, lp.y);
+      let z = G.bg0.z || 1;
+      if (G.m === 'bgzoom') z = clamp(z * Math.hypot(dest.x-G.center.x,dest.y-G.center.y) / Math.max(1,G.dist0),1,100);
+      setImageZoomAt(G.o, im, G.m === 'bgmove' ? G.p0 : G.anchorDoc, dest, z, G.bg0);
+      draw(); return;
+    }
+    if (G.m === 'bgrot') {
+      if (!G.moved) return;
+      const p = toDoc(lp.x, lp.y), angle = Math.atan2(p.y-G.center.y,p.x-G.center.x)*180/Math.PI;
+      let r = (G.bg0.r || 0) + angle - G.angle0; r = ((r+540)%360)-180;
+      const snap = Math.round(r/15)*15; if (Math.abs(r-snap)<3) r=snap;
+      E.doc.bg.r = Math.round(r*10)/10; draw(); return;
+    }
     if (G.m === 'selectbox') {
       if (Math.hypot(lp.x - G.lp.x, lp.y - G.lp.y) > 4) G.moved = true;
       G.p1 = toDoc(lp.x, lp.y); draw(); return;
@@ -536,10 +572,12 @@
       const d = E.doc, a = area(), zs = Math.min(a.w / d.w, a.h / d.h) * .94;
       if (E.view === 'slide' && V.z < zs * .85) { if (isDesign()) goSlide(0); else { const c = clamp(Math.floor(((cv.clientWidth / 2 - V.x) / V.z) / d.w), 0, d.n - 1); E.cur = c; setView('canvas'); fit(true); A.toast('Vue d’ensemble'); } G = PT.size ? { m: 'dead' } : null; return }
     }
+    if (G.m === 'pinchbg') { commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'pinchobj' && G.list) { G.list.forEach(m => { if (m.t === 'text') m.fs = Math.round(m.fs * 10) / 10 }); commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'mmove') { if (G.moved) commit(); E.guides = []; G = null; draw(); return }
     if (G.m === 'pinchobj') { if (G.o.t === 'text') G.o.fs = Math.round(G.o.fs * 10) / 10; commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; return }
     if (G.m === 'pinch' || G.m === 'pinchcrop') { if (G.m === 'pinchcrop') { commit(); renderInsp() } if (PT.size === 0) G = null; else { const [lp] = [...PT.values()]; G = { m: E.view === 'slide' ? 'swipe' : 'pan', lp, vx: V.x, vy: V.y, moved: true } } return }
+    if (G.m === 'bgmove' || G.m === 'bgzoom' || G.m === 'bgrot') { if (G.moved) commit(); renderInsp(); G = PT.size ? { m: 'dead' } : null; draw(); return }
     if (G.m === 'selectbox') {
       if (e.type === 'pointercancel') { G = null; draw(); return }
       if (G.moved) {
@@ -1046,7 +1084,7 @@
       el.innerHTML = `<h3>Fond <span class="acts">${closeBtn}</span></h3>
         ${isDesign() ? '' : `<div class="sec"><span class="lab">Type</span><div class="seg small"><button data-mode="classic" class="${A.isClassic(d) ? 'on' : ''}">Classique</button><button data-mode="pano" class="${A.isClassic(d) ? '' : 'on'}">Panoramique</button></div></div>`}
         <div class="sec"><span class="lab">Fond</span><div class="chips">${[['solid', 'Uni'], ['img', 'Image'], ['lin', 'Dégradé'], ['rad', 'Radial'], ['mesh', 'Maillage'], ['none', 'Transparent']].map(([k, l]) => `<button class="chip ${(d.bg.type || 'solid') === k ? 'on' : ''}" data-bgt="${k}">${l}</button>`).join('')}</div></div>
-        ${d.bg.type === 'img' ? `<div class="chips"><button class="chip" data-a="bgpick"><svg class="i sm"><use href="#i-image"/></svg>${d.bg.mid ? 'Changer l’image' : 'Choisir une image'}</button></div>${d.bg.mid ? rangeF('Zoom', 'bg.z', 1, 3, .01, d.bg.z || 1, '×') + rangeF('Position horizontale', 'bg.ox', -1, 1, .01, d.bg.ox || 0) + rangeF('Position verticale', 'bg.oy', -1, 1, .01, d.bg.oy || 0) + rangeF('Assombrir', 'bg.dim', 0, 85, 1, d.bg.dim || 0, '%') + rangeF('Flou', 'bg.blur', 0, 30, 1, d.bg.blur || 0) : ''}` : ''}
+        ${d.bg.type === 'img' ? `<div class="chips"><button class="chip" data-a="bgpick"><svg class="i sm"><use href="#i-image"/></svg>${d.bg.mid ? 'Changer l’image' : 'Choisir une image'}</button></div>${d.bg.mid ? rangeF('Zoom', 'bg.z', 1, 3, .01, d.bg.z || 1, '×') + rangeF('Position horizontale', 'bg.ox', -1, 1, .01, d.bg.ox || 0) + rangeF('Position verticale', 'bg.oy', -1, 1, .01, d.bg.oy || 0) + rangeF('Rotation', 'bg.r', -180, 180, 1, d.bg.r || 0, '°') + rangeF('Assombrir', 'bg.dim', 0, 85, 1, d.bg.dim || 0, '%') + rangeF('Flou', 'bg.blur', 0, 30, 1, d.bg.blur || 0) : ''}` : ''}
         ${!['none', 'img'].includes(d.bg.type) ? colorF(d.bg.type === 'solid' ? 'Couleur' : 'Couleur 1', 'bg.c1', d.bg.c1) : ''}
         ${['lin', 'rad', 'mesh'].includes(d.bg.type) ? colorF('Couleur 2', 'bg.c2', d.bg.c2 || '#A68BFF') : ''}${d.bg.type === 'mesh' ? colorF('Couleur 3', 'bg.c3', d.bg.c3 || '#FF7AB6') : ''}${d.bg.type === 'lin' ? rangeF('Angle', 'bg.a', 0, 360, 1, d.bg.a || 0, '°') : ''}
         ${d.bg.type !== 'none' ? rangeF('Grain', 'doc.grain', 0, 100, 1, d.grain || 0) : ''}
