@@ -648,7 +648,7 @@
   }
   cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
   cv.addEventListener('wheel', e => {
-    e.preventDefault(); const lp = local(e);
+    e.preventDefault(); const lp = local(e); lastZoomPoint = lp;
     if (e.ctrlKey || e.metaKey) {
       const o = E.bgSelected ? bgFrame() : E.crop ? selObj() : null;
       if (o?.mid) {
