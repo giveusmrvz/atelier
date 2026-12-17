@@ -299,7 +299,7 @@
       if (bg) A.paintBg(c, d, 0, 0, get);
       for (const o of d.objs) {
         if (!visible(o)) continue;
-        if (opt && opt.excludeSlide != null) { const left = opt.excludeSlide * d.w, right = left + d.w, b = { l:o.x, r:o.x+o.w }; if (b.l >= left && b.r <= right) continue }
+        if (opt && opt.excludeSlide != null) { const left = opt.excludeSlide * d.w, right = left + d.w, b = { l:o.x, r:o.x+o.w }; if (!(o.r || 0) && b.l >= left && b.r <= right) continue }
         A.paintObj(c, o, get, opt);
       }
       if (bg) paintGrain(c, d, 0, d.w * d.n);
