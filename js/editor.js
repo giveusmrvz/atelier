@@ -235,15 +235,15 @@
     const d = E.doc, c = cx, TW = d.w * d.n;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
     const k = DPR * V.z; c.setTransform(k, 0, 0, k, DPR * V.x, DPR * V.y); A.setRK(k);
-    const moving = G && ['move','mmove','res','rot','crop','bgmove','bgzoom','bgrot','bgselect','pan','swipe','pinch','pinchobj','pinchcrop','pinchbg'].includes(G.m);
+    const moving = G && ['move','mmove','res','w','rot','crop','bgmove','bgzoom','bgrot','bgselect','pan','swipe','pinch','pinchobj','pinchcrop','pinchbg'].includes(G.m);
     c.imageSmoothingQuality = moving ? 'medium' : 'high';
     const R = 14 / V.z, slide = E.view === 'slide';
     const viewport = { l:(-V.x)/V.z-28, t:(-V.y)/V.z-28, r:(cv.clientWidth-V.x)/V.z+28, b:(cv.clientHeight-V.y)/V.z+28 };
     const dragMode = G && G.moved && ['move','mmove','res','w','rot','crop'].includes(G.m);
-    const movingIds = dragMode
-      ? new Set(G.m === 'mmove' ? G.list.map(o=>o.id) : G.o ? [G.o.id] : [])
-      : null;
-    const dragObjects = movingIds?.size ? d.objs.filter(o=>movingIds.has(o.id)) : [];
+    const dragObjects = dragMode
+      ? (G.m === 'mmove' ? G.list.filter(o=>!o.lk) : G.o ? [G.o] : [])
+      : [];
+    const movingIds = dragObjects.length ? new Set(dragObjects.map(o=>o.id)) : null;
     if (dragObjects.length) {
       const valid = dragRenderCache && dragRenderCache.gesture === G &&
         dragRenderCache.width === cv.width && dragRenderCache.height === cv.height &&
