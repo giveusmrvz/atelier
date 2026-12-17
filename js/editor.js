@@ -148,6 +148,7 @@
   A.fit = fit;
   let anim = 0;
   function goSlide(i, smooth = true) {
+    lastPinchFocus = null;
     const d = E.doc; i = clamp(i, 0, d.n - 1); E.cur = i; renderSlides();
     if (E.view !== 'slide') { const a = area(); V.x = a.x + a.w / 2 - (i + .5) * d.w * V.z; draw(); return }
     const a = area(), tz = V.z > 0 ? V.z : Math.min(a.w / d.w, a.h / d.h) * .94;
@@ -164,7 +165,7 @@
     anim = requestAnimationFrame(step);
   }
   A.goSlide = goSlide;
-  const zoomAt = (px, py, f) => { const z = clamp(V.z * f, .03, 100); V.x = px - (px - V.x) * z / V.z; V.y = py - (py - V.y) * z / V.z; V.z = z; draw(); updZoom() };
+  const zoomAt = (px, py, f) => { const anchor = toDoc(px,py), z = clamp(V.z * f, .03, 100); V.x = px - anchor.x * z; V.y = py - anchor.y * z; V.z = z; lastPinchFocus = { doc:anchor, screen:{x:px,y:py} }; draw(); updZoom() };
   const toDoc = (px, py) => ({ x: (px - V.x) / V.z, y: (py - V.y) / V.z });
   const scr = p => ({ x: V.x + p.x * V.z, y: V.y + p.y * V.z });
   function bgFrame() {
