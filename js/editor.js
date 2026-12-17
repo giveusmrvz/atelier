@@ -224,13 +224,19 @@
       const mt = d.h * (portrait ? .12 : square ? .06 : .07);
       const mb = d.h * (portrait ? .12 : square ? .06 : .07);
       c.save();
-      c.strokeStyle = 'rgba(255,255,255,.24)';
-      c.lineWidth = Math.max(.55, .7 * V.z);
-      c.setLineDash([3 * V.z, 5 * V.z]);
-      c.beginPath();
-      for (const xx of [mx, d.w - mx]) { c.moveTo(x + xx * V.z, y); c.lineTo(x + xx * V.z, y + sh) }
-      for (const yy of [mt, d.h - mb]) { c.moveTo(x, y + yy * V.z); c.lineTo(x + sw, y + yy * V.z) }
-      c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.38)';
+      c.lineWidth = 1;
+      c.setLineDash([4, 5]);
+      for (let i = 0; i < d.n; i++) {
+        if (slide && i !== E.cur) continue;
+        const sx = V.x + i * sw, sy = V.y;
+        c.beginPath();
+        c.moveTo(sx + mx * V.z, sy); c.lineTo(sx + mx * V.z, sy + sh);
+        c.moveTo(sx + sw - mx * V.z, sy); c.lineTo(sx + sw - mx * V.z, sy + sh);
+        c.moveTo(sx, sy + mt * V.z); c.lineTo(sx + sw, sy + mt * V.z);
+        c.moveTo(sx, sy + sh - mb * V.z); c.lineTo(sx + sw, sy + sh - mb * V.z);
+        c.stroke();
+      }
       c.setLineDash([]);
       c.restore();
     }
@@ -238,11 +244,18 @@
       const p0 = scr(G.p0), p1 = scr(G.p1), x = Math.min(p0.x, p1.x), y = Math.min(p0.y, p1.y), w = Math.abs(p1.x - p0.x), h = Math.abs(p1.y - p0.y);
       c.save(); c.fillStyle = 'rgba(166,139,255,.13)'; c.strokeStyle = '#A68BFF'; c.lineWidth = 1.5; c.setLineDash([6, 4]); c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h); c.restore();
     }
-    if (isMulti()) {
-      const list = selSet(); c.save(); c.strokeStyle = '#A68BFF'; c.lineWidth = 1.5; c.setLineDash([4, 4]);
-      for (const m of list) { const cs = corners(m).map(scr); c.beginPath(); cs.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); c.stroke() }
-      c.setLineDash([]); c.lineWidth = 2; const b = selBox(list), p0 = scr({ x: b.l, y: b.t }), p1 = scr({ x: b.r, y: b.b }); A.rr(c, p0.x - 6, p0.y - 6, p1.x - p0.x + 12, p1.y - p0.y + 12, 10); c.stroke();
-      const t = `${list.length} éléments${list.every(m => m.g && m.g === list[0].g) ? ' · groupe' : ''}`; c.font = '600 11px Geist, sans-serif'; const tw = c.measureText(t).width + 18; c.fillStyle = '#A68BFF'; A.rr(c, p0.x - 6, p1.y + 12, tw, 24, 12); c.fill(); c.fillStyle = '#0F0E0C'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, p0.x + 3, p1.y + 24); c.restore();
+    const activeGroup = G?.list?.length > 1 && (G.m === 'mmove' || G.m === 'pinchobj') ? G.list : isMulti() ? selSet() : [];
+    if (activeGroup.length > 1) {
+      const list = activeGroup;
+      c.save(); c.strokeStyle = '#A68BFF'; c.lineWidth = 1.8; c.setLineDash([5, 4]);
+      for (const m of list) {
+        const cs = corners(m).map(scr);
+        c.beginPath(); cs.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); c.stroke();
+      }
+      c.setLineDash([]); c.lineWidth = 2.2;
+      const b = selBox(list), p0 = scr({ x: b.l, y: b.t }), p1 = scr({ x: b.r, y: b.b });
+      A.rr(c, p0.x - 7, p0.y - 7, p1.x - p0.x + 14, p1.y - p0.y + 14, 10); c.stroke();
+      c.restore();
     }
     const o = isMulti() ? null : selObj();
     if (o && !o.hid) {
@@ -292,8 +305,10 @@
   const PT = new Map(); let G = null;
   function aabb(o) { const cs = corners(o), xs = cs.map(p => p.x), ys = cs.map(p => p.y); return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) } }
   function snapMove(o, ignore = null) {
-    const d = E.doc, th = 18 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o), mx = d.w * .05, my = d.h * .05;
-    const X = [si * d.w, si * d.w + mx, si * d.w + d.w / 2, (si + 1) * d.w - mx, (si + 1) * d.w], Y = [0, my, d.h / 2, d.h - my, d.h];
+    const d = E.doc, th = 18 / Math.max(.05, V.z), bx = aabb(o), si = slideOf(o);
+    const portrait = d.h / d.w > 1.5, square = d.h / d.w < 1.1;
+    const mx = d.w * (portrait ? .07 : square ? .06 : .05), my = d.h * (portrait ? .12 : square ? .06 : .07), mb = my;
+    const X = [si * d.w, si * d.w + mx, si * d.w + d.w / 2, (si + 1) * d.w - mx, (si + 1) * d.w], Y = [0, my, d.h / 2, d.h - mb, d.h];
     const peers = d.objs.filter(q => q !== o && !ignore?.has(q) && !q.hid && slideOf(q) === si);
     E.guides = [];
     for (const q of peers) { const b = aabb(q); X.push(b.l, b.r, (b.l + b.r) / 2); Y.push(b.t, b.b, (b.t + b.b) / 2) }
