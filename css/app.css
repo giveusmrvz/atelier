@@ -624,32 +624,6 @@ svg.i.sm{width:16px;height:16px}
   .layer-ghost{box-shadow:0 16px 38px rgba(0,0,0,.5),0 0 0 1px rgba(166,139,255,.24)!important}
 }
 
-/* Bibliothèque : grille de vignettes stable, sans chevauchement sur mobile */
-.sheet.tall:has(.lib){display:flex;flex-direction:column;min-height:0}
-.sheet.tall:has(.lib) .mhead{flex:0 0 auto}
-.sheet.tall:has(.lib) .lib{
-  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
-  grid-auto-rows:auto!important;align-content:start!important;align-items:start!important;
-  gap:10px!important;flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;
-}
-.sheet.tall:has(.lib) .lib>button{
-  display:block!important;position:relative!important;width:100%!important;height:auto!important;
-  min-height:0!important;aspect-ratio:1/1!important;align-self:start!important;flex:none!important;
-  padding:0!important;overflow:hidden!important;transform:none;
-}
-.sheet.tall:has(.lib) .lib>button>img{
-  position:absolute!important;inset:0!important;display:block!important;width:100%!important;height:100%!important;
-  max-width:none!important;max-height:none!important;object-fit:cover!important;flex:none!important;
-}
-.sheet.tall:has(.lib) .lib>button>.nm,.sheet.tall:has(.lib) .lib>button>.ck{z-index:2}
-.sheet.tall:has(.lib) .lib>.empty{grid-column:1/-1;aspect-ratio:auto!important}
-@media(min-width:761px){.sheet.tall:has(.lib) .lib{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:12px!important}}
-@media(max-width:760px){
-  .sheet.tall:has(.lib){height:86vh;max-height:90vh;padding:22px 18px calc(18px + var(--safe-b))}
-  .sheet.tall:has(.lib) .lib{gap:7px!important}
-  .sheet.tall:has(.lib) .lib>button{border-radius:14px!important}
-}
-
 /* Photo library: fixed grid tracks and fixed thumbnail boxes */
 .sheet.library-sheet{
   width:min(1120px,calc(100vw - 32px))!important;
