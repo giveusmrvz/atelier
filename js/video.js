@@ -13,8 +13,8 @@ const duration=async file=>new Promise(resolve=>{
 });
 function blank(){return {id:uid(),kind:'video',name:'Montage sans titre',space:S.space||'default',up:Date.now(),width:1920,height:1080,fps:30,clips:[],tracks:[{id:'v1',type:'video',name:'Vidéo 1',muted:false},{id:'a1',type:'audio',name:'Audio 1',muted:false}],playhead:0}}
 function list(){return S.projects.filter(p=>p.kind==='video'&&!p.del&&(p.space||'default')===S.space).sort((a,b)=>(b.up||0)-(a.up||0))}
-function showShell(){root().hidden=false;$('#home').querySelectorAll(':scope > .cont,:scope > .block,:scope > .mobnav').forEach(x=>x.hidden=true);A.setSeg($('.modules'),b=>b.dataset.mod==='video')}
-function back(){project=null;activeClip=null;urls.forEach(URL.revokeObjectURL);urls.clear();root().hidden=true;$('#home').querySelectorAll(':scope > .cont,:scope > .block,:scope > .mobnav').forEach(x=>x.hidden=false);A.renderHome();A.setSeg($('.modules'),b=>b.dataset.mod==='carrousel')}
+function showShell(){A.S.activeModule='video';root().hidden=false;$('#home').querySelectorAll(':scope > .cont,:scope > .block,:scope > .mobnav').forEach(x=>x.hidden=true);A.setSeg($('.modules'),b=>b.dataset.mod==='video')}
+function back(){A.S.activeModule='';project=null;activeClip=null;urls.forEach(URL.revokeObjectURL);urls.clear();root().hidden=true;$('#home').querySelectorAll(':scope > .cont,:scope > .block,:scope > .mobnav').forEach(x=>x.hidden=false);A.renderHome();A.setSeg($('.modules'),b=>b.dataset.mod==='carrousel')}
 function save(){if(!project)return;project.up=Date.now();const i=S.projects.findIndex(p=>p.id===project.id);if(i<0)S.projects.push(project);else S.projects[i]=project;Store.put('projects',project).catch(e=>{console.error(e);A.toast('Enregistrement impossible. Vérifie ta connexion.')});}
 function mediaFor(id){return S.media.find(m=>m.id===id)}
 async function blobUrl(m){if(urls.has(m.id))return urls.get(m.id);const b=await Store.getBlob(m.path);const u=URL.createObjectURL(b);urls.set(m.id,u);return u}
