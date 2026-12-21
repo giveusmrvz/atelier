@@ -244,7 +244,7 @@ window.A = window.A || {};
       }
       this.flushing = true; this.flushingUser = userId;
       this.inFlight = (async () => {
-        let failed = false;
+        let failed = false, failure = null;
         const itemPrefix = userId + '|', blobPrefix = 'blob|' + userId + '/';
         try {
           const ops = (await IDB.all('queue'))
@@ -272,14 +272,23 @@ window.A = window.A || {};
               if (A.S.user?.id !== userId) break;
               const cur = await IDB.get('queue', q.k);
               if (cur && cur.t === q.t) await IDB.del('queue', q.k);
-            } catch (e) { failed = true; console.warn('sync', q.op, e); break }
+            } catch (e) {
+              failed = true;
+              failure = { op:q.op, kind:q.kind || null, code:e?.code || null, message:e?.message || String(e), details:e?.details || null, hint:e?.hint || null };
+              console.warn('sync: première opération bloquée', failure, e);
+              break;
+            }
           }
-        } catch (e) { failed = true; console.warn('sync queue', e) }
+        } catch (e) {
+          failed = true;
+          failure = { op:'queue', code:e?.code || null, message:e?.message || String(e), details:e?.details || null, hint:e?.hint || null };
+          console.warn('sync queue', failure, e);
+        }
         const left = await this.pending(userId);
-        A.emit('sync', { left, failed, userId });
+        A.emit('sync', { left, failed, userId, error:failure });
         if (left && !failed && A.S.user?.id === userId) this.kick();
         if (left && failed && A.S.user?.id === userId) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 15000) }
-        return { left, failed, userId };
+        return { left, failed, userId, error:failure };
       })();
       try { return await this.inFlight }
       finally { this.flushing = false; this.flushingUser = null; this.inFlight = null }
