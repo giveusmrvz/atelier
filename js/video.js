@@ -84,7 +84,7 @@ root().addEventListener('pointerdown',e=>{
  const clipEl=e.target.closest('[data-vclip]');
  if(clipEl&&project){
   const c=project.clips.find(x=>x.id===clipEl.dataset.vclip);if(!c)return;
-  activeClip=c.id;const lane=clipEl.parentElement,rect=lane.getBoundingClientRect(),edge=e.target.closest('[data-edge]')?.dataset.edge||'move';
+  activeClip=c.id;project.playhead=c.start||0;const lane=clipEl.parentElement,rect=lane.getBoundingClientRect(),edge=e.target.closest('[data-edge]')?.dataset.edge||'move';
   const originX=e.clientX,originStart=c.start||0,originIn=c.in||0,originOut=c.out??c.duration,px=zoom;
   dragState={c,edge,originX,originStart,originIn,originOut,lane,rect,px};
   clipEl.setPointerCapture?.(e.pointerId);e.preventDefault();return;
