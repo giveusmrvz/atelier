@@ -122,8 +122,8 @@ function createCanvasRenderer(project,width,height,images,videos){
    ctx.save();ctx.globalAlpha=motion.alpha;ctx.filter=filterFor(base);
    const cx=width/2+motion.x*width,cy=height/2,sx=motion.scale;
    ctx.translate(cx,cy);ctx.scale(sx,sx);ctx.translate(-width/2,-height/2);
-   if(asset&&asset.tagName==='VIDEO'&&asset.readyState>=2){
-    const rect=containRect(asset.videoWidth||width,asset.videoHeight||height,width,height);ctx.drawImage(asset,rect.x,rect.y,rect.w,rect.h);
+   if(asset&&asset.tagName==='VIDEO'){
+    if(asset.readyState>=2){const rect=containRect(asset.videoWidth||width,asset.videoHeight||height,width,height);ctx.drawImage(asset,rect.x,rect.y,rect.w,rect.h)}
    }else if(asset&&asset.complete!==false){drawImageFit(asset,0,0,width,height)}
    ctx.restore();
   }
