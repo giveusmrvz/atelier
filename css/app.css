@@ -922,3 +922,7 @@ svg.i.sm{width:16px;height:16px}
  .vexport-form footer .btn{width:100%;min-height:46px}
  #vexportStart{grid-column:1/-1;grid-row:1}
 }
+
+.vexport-result-actions{display:flex;gap:8px;flex-wrap:wrap}
+.vexport-result-actions .btn{flex:1}
+@media(max-width:600px){.vexport-result-actions{display:grid;grid-template-columns:1fr}}
