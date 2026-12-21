@@ -233,7 +233,6 @@ async function runExport(args,settings,audioEnvironment){
   recorder.onerror=e=>{error=e.error||new Error('Une erreur est survenue pendant l’encodage.');try{if(recorder.state!=='inactive')recorder.stop()}catch(_){}};
   const stopped=new Promise(resolve=>{recorder.onstop=resolve});
   status('Export en cours…');$('#vexportCancel').hidden=false;$('#vexportStart').hidden=true;
-  await ctx.resume();
   recorder.start(1000);
   // Align canvas frames, video playback and scheduled audio on one start instant.
   startedAt=performance.now()+Math.max(0,(audioResult.startAt-ctx.currentTime)*1000);
@@ -245,6 +244,7 @@ async function runExport(args,settings,audioEnvironment){
     if(recorder&&recorder.state!=='inactive')recorder.stop();
     return;
    }
+   if(now<startedAt){renderer.draw(0);raf=requestAnimationFrame(tick);return}
    const time=Math.max(0,(now-startedAt)/1000);
    renderer.draw(time);
    const base=renderer.activeBase(time);
