@@ -96,9 +96,9 @@ function createCanvasRenderer(project,width,height,images,videos){
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});if(!ctx)throw new Error('Le rendu graphique 2D n’est pas disponible.');
  const projectScale=width/Math.max(1,Number(project.width)||1920);
- const baseClips=project.clips.filter(c=>trackOf(project,c.track)?.type==='video'&&mediaForId(c.mid));
+ const baseClips=project.clips.filter(c=>trackOf(project,c.track)?.type==='video'&&!!c.mid);
  const overlayClips=project.clips.filter(c=>c.type==='title'||c.type==='image');
- function mediaForId(id){return id?images.get(id)||videos.get(id):null}
+ function mediaForId(id){return id?images.get(id):null}
  function activeBase(time){
   return baseClips.filter(c=>time>=(Number(c.start)||0)-.001&&time<(Number(c.start)||0)+timelineDuration(c))
    .sort((a,b)=>(Number(b.start)||0)-(Number(a.start)||0))[0]||null;
@@ -111,7 +111,7 @@ function createCanvasRenderer(project,width,height,images,videos){
   ctx.save();ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);
   const base=activeBase(time);
   if(base){
-   const asset=mediaForId(base.mid),motion=visualEnvelope(base,time);
+   const asset=videos.get(base.id)||mediaForId(base.mid),motion=visualEnvelope(base,time);
    const elapsed=Math.max(0,time-(Number(base.start)||0)),speed=speedOf(base);
    ctx.save();ctx.globalAlpha=motion.alpha;ctx.filter=filterFor(base);
    const cx=width/2+motion.x*width,cy=height/2,sx=motion.scale;
@@ -167,7 +167,7 @@ async function prepareAudio(project,media,Store,ctx,destination,onStatus){
   const blob=await Store.getBlob(m.path);if(!blob)throw new Error('Fichier audio introuvable : '+(m.name||''));
   const buffer=await ctx.decodeAudioData((await blob.arrayBuffer()).slice(0));buffers.set(c.id,buffer);
  }
- const sources=[];
+ const sources=[],startAt=ctx.currentTime+.12;
  clips.forEach(c=>{
   const buffer=buffers.get(c.id);if(!buffer)return;
   const source=ctx.createBufferSource(),gain=ctx.createGain(),track=trackOf(project,c.track),speed=speedOf(c);
@@ -177,19 +177,19 @@ async function prepareAudio(project,media,Store,ctx,destination,onStatus){
   const base=clamp(c.volume??1,0,1)*clamp(track?.volume??1,0,1)*clamp(project.masterVolume??1,0,1);
   const fi=clamp(c.fadeIn||0,0,timelineLength),fo=clamp(c.fadeOut||0,0,timelineLength),curve=new Float32Array(64);
   for(let n=0;n<curve.length;n++){const t=timelineLength*n/(curve.length-1);let f=1;if(fi>0)f=Math.min(f,t/fi);if(fo>0)f=Math.min(f,(timelineLength-t)/fo);curve[n]=base*clamp(f,0,1)}
-  const when=ctx.currentTime+Math.max(0,Number(c.start)||0);
+  const when=startAt+Math.max(0,Number(c.start)||0);
   if(timelineLength>.02){
    try{gain.gain.setValueCurveAtTime(curve,when,Math.max(.02,timelineLength))}catch(e){gain.gain.setValueAtTime(base,when)}
    source.start(when,offset,sourceDuration);sources.push(source);
   }
  });
- return sources;
+ return {sources,startAt};
 }
 function drawVideoFrame(ctx,el,w,h){
  if(!el||el.readyState<2||!el.videoWidth||!el.videoHeight)return;
  const r=containRect(el.videoWidth,el.videoHeight,w,h);ctx.drawImage(el,r.x,r.y,r.w,r.h);
 }
-async function runExport(args,settings){
+async function runExport(args,settings,audioEnvironment){
  const project=args.project,media=args.media,Store=args.Store,duration=totalOf(project);
  if(!project||!duration)throw new Error('Ajoute au moins un média ou un titre avant l’export.');
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw new Error('L’export local n’est pas pris en charge par ce navigateur. Essaie une version récente de Safari, Chrome ou Firefox.');
@@ -198,15 +198,15 @@ async function runExport(args,settings){
  const width=Math.max(16,Math.round(projectW*scale/2)*2),height=Math.max(16,Math.round(projectH*scale/2)*2);
  const status=t=>{$('#vexportStatus').textContent=t};
  const progress=p=>{$('#vexportProgress').style.width=(clamp(p,0,1)*100)+'%';$('#vexportPercent').textContent=Math.round(clamp(p,0,1)*100)+' %';};
- let ctx=null,canvasStream=null,stream=null,recorder=null,raf=0,startedAt=0,cancelled=false,error=null;
+ let ctx=audioEnvironment.context,canvasStream=null,stream=null,recorder=null,raf=0,startedAt=0,error=null;
+ const isCancelled=()=>!!args.onState?.cancelled;
  const sources=[],videoEntries=[];
  try{
   status('Préparation des médias…');progress(0);
   const assets=await prepareAssets(project,media,Store,status);
   assets.videoElements.forEach(entry=>videoEntries.push(entry));
-  const Ctx=window.AudioContext||window.webkitAudioContext;
-  if(!Ctx)throw new Error('Le moteur audio de ce navigateur n’est pas disponible.');
-  ctx=new Ctx();
+  if(!ctx)throw new Error('Le moteur audio de ce navigateur n’est pas disponible.');
+  await audioEnvironment.resumePromise;
   const destination=ctx.createMediaStreamDestination();
   // The audio from source video clips is routed through Web Audio into the export stream.
   for(const entry of videoEntries){
@@ -216,7 +216,7 @@ async function runExport(args,settings){
     entry.audioGain=gain;entry.audioTrack=trackOf(project,entry.clip.track);
    }catch(e){console.warn('Audio de la vidéo non intégré',e)}
   }
-  const audioSources=await prepareAudio(project,media,Store,ctx,destination,status);sources.push(...audioSources);
+  const audioResult=await prepareAudio(project,media,Store,ctx,destination,status);sources.push(...audioResult.sources);
   const renderer=createCanvasRenderer(project,width,height,assets.images,new Map(videoEntries.map(x=>[x.clip.id,x.element])));
   canvasStream=renderer.canvas.captureStream(fps);
   stream=new MediaStream([...canvasStream.getVideoTracks(),...destination.stream.getAudioTracks()]);
@@ -229,15 +229,13 @@ async function runExport(args,settings){
   status('Export en cours…');$('#vexportCancel').hidden=false;$('#vexportStart').hidden=true;
   await ctx.resume();
   recorder.start(1000);
-  // Start all decoded audio sources against the same monotonic Web Audio clock.
-  // Audio source scheduling was prepared relative to ctx.currentTime; this line keeps
-  // the timeline clock aligned with the actual recording start.
-  const audioStart=ctx.currentTime;
+  // Align canvas frames, video playback and scheduled audio on one start instant.
+  startedAt=performance.now()+Math.max(0,(audioResult.startAt-ctx.currentTime)*1000);
   const videoByClip=new Map(videoEntries.map(x=>[x.clip.id,x]));
   let currentVideoId=null;
   const baseClips=project.clips.filter(c=>trackOf(project,c.track)?.type==='video'&&mediaLookup(media,c.mid));
   const tick=now=>{
-   if(cancelled||error||((now-startedAt)/1000)>=duration){
+   if(isCancelled()||error||((now-startedAt)/1000)>=duration){
     if(recorder&&recorder.state!=='inactive')recorder.stop();
     return;
    }
@@ -272,14 +270,10 @@ async function runExport(args,settings){
    status('Export en cours · '+fmt(time)+' / '+fmt(duration));
    raf=requestAnimationFrame(tick);
   };
-  startedAt=performance.now();
-  // Rebase scheduled Web Audio clips so the first frame and sound both begin at t=0.
-  const scheduleDelta=ctx.currentTime-audioStart;
-  if(Math.abs(scheduleDelta)>.01)console.debug('Export audio clock delta',scheduleDelta);
   renderer.draw(0);raf=requestAnimationFrame(tick);
   await stopped;
   if(error)throw error;
-  if(cancelled)throw new Error('__CANCELLED__');
+  if(isCancelled())throw new Error('__CANCELLED__');
   const mime=recorder.mimeType||'video/webm';
   const blob=new Blob(chunks,{type:mime});
   if(!blob.size)throw new Error('Le fichier exporté est vide. Essaie une qualité inférieure.');
@@ -330,8 +324,13 @@ async function start(){
  $('#vexportProgress').style.width='0%';$('#vexportPercent').textContent='0 %';
  runState={cancelled:false};
  const state=runState;
+ let audioContext=null;
  try{
-  const result=await runExport({...args,onState:state},settings);
+  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw new Error('L’export local n’est pas pris en charge par ce navigateur. Mets Safari, Chrome ou Firefox à jour.');
+  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)throw new Error('Le moteur audio de ce navigateur n’est pas disponible.');
+  audioContext=new Ctx();
+  const resumePromise=audioContext.resume();
+  const result=await runExport({...args,onState:state},settings,{context:audioContext,resumePromise});
   if(state.cancelled)throw new Error('__CANCELLED__');
   if(resultUrl)URL.revokeObjectURL(resultUrl);
   resultUrl=URL.createObjectURL(result.blob);
@@ -339,6 +338,7 @@ async function start(){
   $('#vexportResultMeta').textContent=result.filename+' · '+result.width+' × '+result.height+' · '+fmt(result.duration);
   $('#vexportResult').hidden=false;$('#vexportRunning').hidden=true;
  }catch(e){
+  if(audioContext&&audioContext.state!=='closed'){try{await audioContext.close()}catch(_){}}
   $('#vexportRunning').hidden=true;
   if(e.message==='__CANCELLED__'){$('#vexportError').textContent='Export annulé.';$('#vexportError').hidden=false}
   else{$('#vexportError').textContent=e.message||'Une erreur est survenue pendant l’export.';$('#vexportError').hidden=false}
