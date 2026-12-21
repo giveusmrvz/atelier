@@ -41,7 +41,8 @@ async function importFiles(files){
    const id=uid(),path=await Store.putBlob(id,file),d=file.type.startsWith('image/')?0:await duration(file);
    const m={id,path,name:file.name,type:file.type,size:file.size,duration:d,up:Date.now(),space:project.space};
    await Store.put('media',m);S.media.push(m);
-   const track= file.type.startsWith('audio/')?'a1':'v1';
+   let track=project.tracks.find(t=>t.type===(file.type.startsWith('audio/')?'audio':'video'))?.id;
+   if(!track){const type=file.type.startsWith('audio/')?'audio':'video';track=uid();project.tracks.push({id:track,type,name:(type==='audio'?'Audio ':'Vidéo ')+(project.tracks.filter(t=>t.type===type).length+1),muted:false})}
    const end=project.clips.filter(c=>c.track===track).reduce((n,c)=>Math.max(n,(c.start||0)+clipDuration(c)),0);
    project.clips.push({id:uid(),mid:id,track,start:end,in:0,out:d||5,duration:d||5,speed:1});
   }
@@ -104,6 +105,7 @@ root().addEventListener('pointermove',e=>{
  }else if(d.edge==='right'){
   let next=d.originOut+delta;c.out=Math.max(d.originIn+.1,Math.min(c.duration||next,next));
  }else{
+  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.vtrack-lane');if(target)c.track=target.dataset.track;
   let next=Math.max(0,d.originStart+delta);
   if(snapEnabled){const candidates=[0,...project.clips.filter(x=>x.id!==c.id).map(x=>[x.start||0,(x.start||0)+clipDuration(x)]).flat()];let nearest=next,dist=.16;for(const t of candidates){const q=Math.abs(t-next);if(q<dist){dist=q;nearest=t}}next=nearest}
   c.start=next;
