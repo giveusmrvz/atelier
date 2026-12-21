@@ -174,7 +174,9 @@
   const kindOf = p => p.kind === 'design' ? 'design' : 'carousel';
   const tplsOf = m => A.TPLS.filter(t => t[3] === m);
   A.renderHome = (anim) => {
-    if ($('#videoWorkspace') && !$('#videoWorkspace').hidden) return;
+    // Le module vidéo possède son propre écran : aucun rafraîchissement de l'accueil
+    // (sync, polices, navigation ou changement d'espace) ne doit le remplacer.
+    if (S.activeModule === 'video' || ($('#videoWorkspace') && !$('#videoWorkspace').hidden)) return;
     A.renderTop(); A.showInstallCard();
     const des = S.kind === 'design';
     A.setSeg($('.modules'), b => b.dataset.mod === (des ? 'graphisme' : 'carrousel'));
