@@ -56,7 +56,14 @@
       const sync = await Store.flush();
       if (sync?.failed) {
         const detail = sync.error?.message ? ' Détail : ' + sync.error.message : '';
-        A.toast(`Synchronisation impossible : ${sync.left} élément(s) restent enregistrés sur cet appareil.${detail}`, 10000);
+        const diagnostic = sync.error ? [
+          sync.error.op ? 'opération=' + sync.error.op : '',
+          sync.error.kind ? 'type=' + sync.error.kind : '',
+          sync.error.code ? 'code=' + sync.error.code : '',
+          sync.error.message || '',
+          sync.error.hint || ''
+        ].filter(Boolean).join(' · ') : 'Le navigateur n’a pas transmis le détail de l’erreur.';
+        A.toast(`Synchronisation impossible : ${sync.left} élément(s) restent enregistrés sur cet appareil. ${diagnostic}`, 30000);
       }
       else if (sync?.left) A.toast(`${sync.left} élément(s) en attente de synchronisation.`, 4000);
       startRealtime(session.user.id);
@@ -189,7 +196,7 @@
   }, 8000);
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
+    navigator.serviceWorker.register('sw.js', { updateViaCache:'none' }).then(reg => reg.update().catch(() => {})).catch(e => console.warn('sw', e));
   }
   A.start().catch(e => { console.error(e); A.showAuth('login', 'Impossible de démarrer : ' + (e.message || e), true) });
 })(window.A);
