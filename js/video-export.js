@@ -60,6 +60,12 @@ function visualEnvelope(c,time){
  if(d>0&&c.transitionOut&&c.transitionOut!=='none'&&remaining<d)apply(c.transitionOut,remaining/d,false);
  return {alpha:clamp(alpha,0,1),x,scale};
 }
+function audioEnvelope(c,time){
+ const length=timelineDuration(c),local=clamp(time-(Number(c.start)||0),0,length);
+ const fi=clamp(c.fadeIn||0,0,length),fo=clamp(c.fadeOut||0,0,length);
+ let factor=1;if(fi>0)factor=Math.min(factor,local/fi);if(fo>0)factor=Math.min(factor,(length-local)/fo);
+ return clamp(factor,0,1);
+}
 function filterFor(c){
  const preset={none:'',vivid:'contrast(1.12) saturate(1.28)',mono:'grayscale(1) contrast(1.08)',vintage:'sepia(.32) contrast(1.06) saturate(.82)',soft:'brightness(1.06) contrast(.94) saturate(.88)'};
  const b=clamp(c?.brightness??100,40,180),s=clamp(c?.saturation??100,0,200);
@@ -131,7 +137,7 @@ function createCanvasRenderer(project,width,height,images,videos){
    else if(asset&&asset.complete!==false){
     const targetW=width*clamp(c.width||42,10,100)/100;
     const iw=asset.naturalWidth||asset.width||1,ih=asset.naturalHeight||asset.height||1,targetH=targetW*ih/iw;
-    ctx.globalAlpha*=clamp(c.opacity??1,0,1);ctx.drawImage(asset,x-targetW/2,y-targetH/2,targetW,targetH);
+    ctx.drawImage(asset,x-targetW/2,y-targetH/2,targetW,targetH);
    }
    ctx.restore();
   });
@@ -259,7 +265,7 @@ async function runExport(args,settings,audioEnvironment){
      if(entry.audioGain){
       const muted=!!(base.muted||track?.muted);
       const volume=muted?0:clamp(base.volume??1,0,1)*clamp(track?.volume??1,0,1)*clamp(project.masterVolume??1,0,1);
-      const fade=visualEnvelope(base,time).alpha;
+      const fade=audioEnvelope(base,time);
       entry.audioGain.gain.setTargetAtTime(volume*fade,ctx.currentTime,.025);
      }
     }else{
@@ -292,7 +298,7 @@ async function runExport(args,settings,audioEnvironment){
 function ensureModal(){
  if(modal?.isConnected)return modal;
  modal=document.createElement('div');modal.id='vexportDialog';modal.className='vexport-backdrop';modal.hidden=true;
- modal.innerHTML='<section class="vexport-card" role="dialog" aria-modal="true" aria-labelledby="vexportTitle"><header><div><span class="mono">ATELIER · RENDU LOCAL</span><h2 id="vexportTitle">Exporter le montage</h2></div><button type="button" class="btn soft" data-export-close aria-label="Fermer">×</button></header><div class="vexport-form"><label>Qualité<select id="vexportQuality"><option value="1280">720p · léger, conseillé sur téléphone</option><option value="1920" selected>1080p · haute qualité</option></select></label><label>Images par seconde<select id="vexportFps"><option value="24">24 i/s</option><option value="30" selected>30 i/s</option></select></label><p class="vexport-note">Le format sera choisi automatiquement selon les possibilités du navigateur (MP4 ou WebM). L’export se fait en temps réel : un montage de 2 minutes demande environ 2 minutes de rendu.</p><div class="vexport-running" hidden><div class="vexport-progress"><span id="vexportProgress"></span></div><div class="vexport-progress-meta"><span id="vexportStatus">Préparation…</span><b id="vexportPercent">0 %</b></div></div><div class="vexport-result" hidden><b>Export terminé</b><span id="vexportResultMeta"></span><a id="vexportDownload" class="btn primary" download>Télécharger la vidéo</a></div><p class="vexport-error" id="vexportError" hidden></p><footer><button type="button" class="btn soft" data-export-close>Fermer</button><button type="button" class="btn primary" id="vexportStart">Lancer l’export</button><button type="button" class="btn soft danger" id="vexportCancel" hidden>Annuler l’export</button></footer></div></section>';
+ modal.innerHTML='<section class="vexport-card" role="dialog" aria-modal="true" aria-labelledby="vexportTitle"><header><div><span class="mono">ATELIER · RENDU LOCAL</span><h2 id="vexportTitle">Exporter le montage</h2></div><button type="button" class="btn soft" data-export-close aria-label="Fermer">×</button></header><div class="vexport-form"><label>Qualité<select id="vexportQuality"><option value="1280">720p · léger, conseillé sur téléphone</option><option value="1920" selected>1080p · haute qualité</option></select></label><label>Images par seconde<select id="vexportFps"><option value="24">24 i/s</option><option value="30" selected>30 i/s</option></select></label><p class="vexport-note">Le format sera choisi automatiquement selon les possibilités du navigateur (MP4 ou WebM). L’export se fait en temps réel : un montage de 2 minutes demande environ 2 minutes de rendu. Sur téléphone, le réglage 720p limite la charge mémoire et améliore la stabilité.</p><div class="vexport-running" hidden><div class="vexport-progress"><span id="vexportProgress"></span></div><div class="vexport-progress-meta"><span id="vexportStatus">Préparation…</span><b id="vexportPercent">0 %</b></div></div><div class="vexport-result" hidden><b>Export terminé</b><span id="vexportResultMeta"></span><a id="vexportDownload" class="btn primary" download>Télécharger la vidéo</a></div><p class="vexport-error" id="vexportError" hidden></p><footer><button type="button" class="btn soft" data-export-close>Fermer</button><button type="button" class="btn primary" id="vexportStart">Lancer l’export</button><button type="button" class="btn soft danger" id="vexportCancel" hidden>Annuler l’export</button></footer></div></section>';
  document.body.appendChild(modal);
  modal.addEventListener('click',e=>{
   if(e.target===modal||e.target.closest('[data-export-close]')){if(runState)return;close();return}
