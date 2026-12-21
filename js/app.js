@@ -54,7 +54,10 @@
       $('#boot')?.remove();
       route();
       const sync = await Store.flush();
-      if (sync?.failed) A.toast(`Synchronisation impossible : ${sync.left} élément(s) restent enregistrés sur cet appareil.`, 5000);
+      if (sync?.failed) {
+        const detail = sync.error?.message ? ' Détail : ' + sync.error.message : '';
+        A.toast(`Synchronisation impossible : ${sync.left} élément(s) restent enregistrés sur cet appareil.${detail}`, 10000);
+      }
       else if (sync?.left) A.toast(`${sync.left} élément(s) en attente de synchronisation.`, 4000);
       startRealtime(session.user.id);
       await A.refreshCloud({ quiet:true });
