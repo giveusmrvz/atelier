@@ -829,3 +829,61 @@ svg.i.sm{width:16px;height:16px}
 .vmaster{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--mute);font-size:11px;white-space:nowrap}
 .vmaster .vrange{width:104px;accent-color:var(--acc)}
 @media(max-width:760px){.vtrack-label{padding-right:34px}.vmaster{width:100%;margin:2px 0 0;justify-content:flex-start}.vmaster .vrange{flex:1}}
+
+
+/* Atelier vidéo — lot 2C : composition visuelle et ergonomie multi-écran */
+.vpreview-frame{position:relative;isolation:isolate;container-type:inline-size;touch-action:pan-y}
+.vpreview-frame video,.vpreview-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center}
+.vpreview-frame>.vplaceholder{position:absolute;inset:0}
+.vpreview-overlays{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.voverlay-item{position:absolute;z-index:3;display:block;min-width:44px;min-height:44px;padding:8px 10px;border:1px dashed transparent;border-radius:8px;background:transparent;transform:translate(-50%,-50%);touch-action:none;pointer-events:auto;cursor:move;overflow:visible}
+.voverlay-item:focus-visible,.voverlay-item:active{border-color:var(--acc)}
+.voverlay-item[hidden]{display:none}
+.vtitle-item{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.12;text-shadow:0 2px 8px rgba(0,0,0,.4)}
+.vimage-item{padding:0;aspect-ratio:1/1}
+.vimage-item img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.vclip.overlay{border-color:#c49b58;background:linear-gradient(135deg,rgba(196,155,88,.35),rgba(196,155,88,.13))}
+.vcheck{display:flex;align-items:center;gap:9px;color:var(--mute);font-size:13px;min-height:40px}
+.vcheck input{width:18px;height:18px;accent-color:var(--acc)}
+.vfield textarea{min-height:76px;padding:10px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2);color:var(--ink);font:inherit;resize:vertical}
+.vfield input[type="color"]{width:52px;height:40px;padding:3px;border:1px solid var(--line2);border-radius:9px;background:var(--panel2)}
+.vfield select,.vfield input:not([type="range"]){min-height:42px}
+.vfield input.vrange{min-height:22px}
+@media(min-width:761px) and (max-width:1100px){
+ #videoWorkspace{margin-top:20px}
+ .vworkspace{grid-template-columns:minmax(0,1fr) 245px;gap:10px}
+ .vinspector{padding:13px;gap:9px}
+ .vt-controls{gap:5px}
+ .vt-controls .btn{padding:0 10px;font-size:12px}
+ .vpreview-frame{max-height:46vw}
+}
+@media(max-width:760px){
+ #videoWorkspace{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding-bottom:calc(18px + var(--safe-b))}
+ .vhead{order:0;position:sticky;top:calc(0px + var(--safe-t));z-index:12;background:var(--bg);padding:4px 0}
+ .vworkspace{display:contents}
+ .vpreview{order:1;width:100%;padding:7px;border-radius:14px}
+ .vpreview-frame{width:100%;max-height:36vh;border-radius:10px}
+ .vinspector{order:3;width:100%;padding:13px;gap:10px;border-radius:14px}
+ .vtimeline{order:2;width:100%;margin-top:0;border-radius:14px}
+ .vt-toolbar{padding:10px;gap:7px}
+ .vt-controls{display:flex;width:100%;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding:2px 1px 7px;gap:6px}
+ .vt-controls .btn{flex:0 0 auto;min-height:40px;padding:0 12px;font-size:12px}
+ .vt-scroll{max-height:38vh;min-height:190px;padding-left:100px;overscroll-behavior:contain}
+ .vtrack{height:72px}
+ .vtrack-label{left:-100px;width:100px;margin-left:-100px;padding:0 7px}
+ .vtrack-label b{font-size:11px;max-width:78px;overflow:hidden;text-overflow:ellipsis}
+ .vtrack-mute{font-size:9px;min-height:24px;padding:3px 5px}
+ .vtrack-remove{right:3px;width:24px;height:24px}
+ .vclip{height:56px;top:8px;padding:7px 12px}
+ .vclip .vtrim{width:16px}
+ .vt-ruler span{font-size:9px}
+ .vt-footer{padding:10px;gap:7px}
+ .vt-footer .btn{min-height:40px}
+ .vt-footer span{font-size:10px;line-height:1.4}
+ .vmaster{width:100%;margin:2px 0 0;justify-content:space-between}
+ .vmaster .vrange{width:auto;flex:1}
+ .vfield input:not([type="range"]),.vfield select{min-height:44px}
+ .vfield input.vrange{min-height:30px}
+ .voverlay-item{min-width:46px;min-height:46px}
+ .vproject-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
