@@ -791,3 +791,5 @@ svg.i.sm{width:16px;height:16px}
  .vt-scroll{max-height:260px}.vt-footer{flex-wrap:wrap}.vt-footer span{width:100%;margin:0}
  .vproject-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.vproject{padding:8px;border-radius:15px}.vproject b{font-size:13px}.vproject small{font-size:10px}
 }
+
+.vaudio-preview{display:grid;place-items:center;gap:14px;color:#ddd;width:min(100%,520px)}.vaudio-preview span{font-size:58px;color:var(--acc)}.vaudio-preview audio{width:100%}
