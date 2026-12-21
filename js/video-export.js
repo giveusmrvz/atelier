@@ -26,7 +26,7 @@ function loadImage(url){
 }
 function loadVideo(url){
  return new Promise((resolve,reject)=>{
-  const video=document.createElement('video');video.preload='auto';video.playsInline=true;video.setAttribute('playsinline','');
+  const video=document.createElement('video');video.preload='metadata';video.playsInline=true;video.setAttribute('playsinline','');
   video.onloadedmetadata=()=>resolve(video);video.onerror=()=>reject(new Error('Une vidéo ne peut pas être lue par ce navigateur.'));
   video.src=url;video.load();
  });
@@ -191,6 +191,16 @@ async function prepareAudio(project,media,Store,ctx,destination,onStatus){
  });
  return {sources,startAt};
 }
+async function warmVideoFrame(video){
+ if(video.readyState>=2)return;
+ video.preload='auto';
+ await new Promise((resolve,reject)=>{
+  const finish=(fn,value)=>{clearTimeout(timer);video.removeEventListener('loadeddata',ready);video.removeEventListener('error',failed);fn(value)};
+  const ready=()=>finish(resolve),failed=()=>finish(reject,new Error('Impossible de préparer la première vidéo pour le rendu.'));
+  const timer=setTimeout(()=>finish(reject,new Error('La première vidéo met trop longtemps à se préparer. Essaie une qualité inférieure.')),15000);
+  video.addEventListener('loadeddata',ready,{once:true});video.addEventListener('error',failed,{once:true});video.load();
+ });
+}
 function drawVideoFrame(ctx,el,w,h){
  if(!el||el.readyState<2||!el.videoWidth||!el.videoHeight)return;
  const r=containRect(el.videoWidth,el.videoHeight,w,h);ctx.drawImage(el,r.x,r.y,r.w,r.h);
@@ -211,6 +221,9 @@ async function runExport(args,settings,audioEnvironment){
   status('Préparation des médias…');progress(0);
   const assets=await prepareAssets(project,media,Store,status);
   assets.videoElements.forEach(entry=>videoEntries.push(entry));
+  const firstVideoClip=project.clips.filter(c=>trackOf(project,c.track)?.type==='video'&&mediaLookup(media,c.mid)?.type.startsWith('video/')).sort((a,b)=>(Number(a.start)||0)-(Number(b.start)||0))[0];
+  const firstVideoEntry=firstVideoClip&&videoEntries.find(x=>x.clip.id===firstVideoClip.id);
+  if(firstVideoEntry)await warmVideoFrame(firstVideoEntry.element);
   if(!ctx)throw new Error('Le moteur audio de ce navigateur n’est pas disponible.');
   await audioEnvironment.resumePromise;
   const destination=ctx.createMediaStreamDestination();
@@ -254,7 +267,7 @@ async function runExport(args,settings,audioEnvironment){
      const el=entry.element,local=time-(Number(base.start)||0),wanted=(Number(base.in)||0)+local*speedOf(base),track=trackOf(project,base.track);
      if(currentVideoId!==base.id){
       videoEntries.forEach(x=>{if(x.clip.id!==base.id)x.element.pause()});
-      currentVideoId=base.id;el.playbackRate=speedOf(base);el.muted=false;
+      currentVideoId=base.id;el.preload='auto';if(el.readyState<2)el.load();el.playbackRate=speedOf(base);el.muted=false;
       try{el.currentTime=wanted}catch(e){}
       el.play().catch(e=>{error=new Error('Impossible de lire une vidéo pendant l’export : '+(e.message||''));try{if(recorder.state!=='inactive')recorder.stop()}catch(_){}});
      }else{
