@@ -202,7 +202,7 @@ async function runExport(args,settings,audioEnvironment){
  const maxSide=Number(settings.quality),fps=Number(settings.fps);
  const projectW=Math.max(16,Number(project.width)||1920),projectH=Math.max(16,Number(project.height)||1080),scale=Math.min(1,maxSide/Math.max(projectW,projectH));
  const width=Math.max(16,Math.round(projectW*scale/2)*2),height=Math.max(16,Math.round(projectH*scale/2)*2);
- const status=t=>{$('#vexportStatus').textContent=t};
+ const status=t=>{$('#vexportStatus').textContent=t;if(isCancelled())throw new Error('__CANCELLED__')};
  const progress=p=>{$('#vexportProgress').style.width=(clamp(p,0,1)*100)+'%';$('#vexportPercent').textContent=Math.round(clamp(p,0,1)*100)+' %';};
  let ctx=audioEnvironment.context,canvasStream=null,stream=null,recorder=null,raf=0,startedAt=0,error=null;
  const isCancelled=()=>!!args.onState?.cancelled;
@@ -337,6 +337,7 @@ async function start(){
  $('#vexportStart').disabled=true;$('#vexportRunning').hidden=false;$('#vexportResult').hidden=true;$('#vexportError').hidden=true;
  $('#vexportProgress').style.width='0%';$('#vexportPercent').textContent='0 %';
  runState={cancelled:false};
+ $('#vexportCancel').hidden=false;$('#vexportCancel').disabled=false;$('#vexportStart').hidden=true;
  const state=runState;
  let audioContext=null;
  try{
