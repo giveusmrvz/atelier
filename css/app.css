@@ -887,3 +887,38 @@ svg.i.sm{width:16px;height:16px}
  .voverlay-item{min-width:46px;min-height:46px}
  .vproject-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* Atelier vidéo — lot 2D : export local */
+.vexport-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:rgba(8,8,8,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.vexport-backdrop[hidden]{display:none}
+.vexport-card{width:min(520px,100%);max-height:min(88vh,780px);overflow:auto;border:1px solid var(--line);border-radius:22px;background:var(--panel);color:var(--ink);box-shadow:0 24px 80px rgba(0,0,0,.4)}
+.vexport-card>header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:22px 22px 14px;border-bottom:1px solid var(--line)}
+.vexport-card .mono{font-size:10px;letter-spacing:.13em;color:var(--mute)}
+.vexport-card h2{margin:7px 0 0;font:400 29px var(--serif)}
+.vexport-form{display:grid;gap:15px;padding:20px 22px 22px}
+.vexport-form>label{display:grid;gap:7px;color:var(--mute);font-size:13px;font-weight:600}
+.vexport-form select{min-height:44px;width:100%;padding:0 12px;border:1px solid var(--line2);border-radius:11px;background:var(--panel2);color:var(--ink);font:inherit}
+.vexport-note{margin:0;padding:12px 14px;border-radius:12px;background:var(--soft);color:var(--mute);font-size:12px;line-height:1.55}
+.vexport-running{display:grid;gap:9px}
+.vexport-progress{height:9px;overflow:hidden;border-radius:20px;background:var(--soft2)}
+.vexport-progress span{display:block;width:0;height:100%;border-radius:20px;background:var(--acc);transition:width .12s linear}
+.vexport-progress-meta{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--mute)}
+.vexport-progress-meta b{color:var(--ink);font-variant-numeric:tabular-nums}
+.vexport-result{display:grid;gap:9px;padding:14px;border:1px solid var(--line);border-radius:13px}
+.vexport-result b{font-size:15px}
+.vexport-result span{color:var(--mute);font-size:12px}
+.vexport-result .btn{display:flex;align-items:center;justify-content:center;min-height:46px;text-decoration:none}
+.vexport-error{margin:0;padding:12px 14px;border-radius:12px;background:var(--soft);color:var(--err);font-size:13px;line-height:1.45}
+.vexport-form footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding-top:4px}
+.vexport-form footer .btn{min-height:42px}
+@media(max-width:600px){
+ .vexport-backdrop{padding:10px;align-items:end}
+ .vexport-card{width:100%;max-height:90dvh;border-radius:20px 20px 12px 12px}
+ .vexport-card>header{padding:18px 17px 12px}
+ .vexport-card h2{font-size:25px}
+ .vexport-form{padding:16px 17px 18px;gap:13px}
+ .vexport-form footer{display:grid;grid-template-columns:1fr 1fr}
+ .vexport-form footer .btn{width:100%;min-height:46px}
+ #vexportStart{grid-column:1/-1;grid-row:1}
+}
