@@ -2,7 +2,7 @@
 (function(A){
 'use strict';
 const esc=A.esc;
-let modal=null, runState=null, resultUrl=null, sourceObjectUrls=new Map();
+let modal=null, runState=null, resultUrl=null, exportedFile=null, sourceObjectUrls=new Map();
 const $=sel=>modal?.querySelector(sel);
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||0));
 const durationOf=c=>Math.max(.1,(Number(c.out??c.duration)||.1)-(Number(c.in)||0));
@@ -298,11 +298,12 @@ async function runExport(args,settings,audioEnvironment){
 function ensureModal(){
  if(modal?.isConnected)return modal;
  modal=document.createElement('div');modal.id='vexportDialog';modal.className='vexport-backdrop';modal.hidden=true;
- modal.innerHTML='<section class="vexport-card" role="dialog" aria-modal="true" aria-labelledby="vexportTitle"><header><div><span class="mono">ATELIER · RENDU LOCAL</span><h2 id="vexportTitle">Exporter le montage</h2></div><button type="button" class="btn soft" data-export-close aria-label="Fermer">×</button></header><div class="vexport-form"><label>Qualité<select id="vexportQuality"><option value="1280">720p · léger, conseillé sur téléphone</option><option value="1920" selected>1080p · haute qualité</option></select></label><label>Images par seconde<select id="vexportFps"><option value="24">24 i/s</option><option value="30" selected>30 i/s</option></select></label><p class="vexport-note">Le format sera choisi automatiquement selon les possibilités du navigateur (MP4 ou WebM). L’export se fait en temps réel : un montage de 2 minutes demande environ 2 minutes de rendu. Sur téléphone, le réglage 720p limite la charge mémoire et améliore la stabilité.</p><div class="vexport-running" hidden><div class="vexport-progress"><span id="vexportProgress"></span></div><div class="vexport-progress-meta"><span id="vexportStatus">Préparation…</span><b id="vexportPercent">0 %</b></div></div><div class="vexport-result" hidden><b>Export terminé</b><span id="vexportResultMeta"></span><a id="vexportDownload" class="btn primary" download>Télécharger la vidéo</a></div><p class="vexport-error" id="vexportError" hidden></p><footer><button type="button" class="btn soft" data-export-close>Fermer</button><button type="button" class="btn primary" id="vexportStart">Lancer l’export</button><button type="button" class="btn soft danger" id="vexportCancel" hidden>Annuler l’export</button></footer></div></section>';
+ modal.innerHTML='<section class="vexport-card" role="dialog" aria-modal="true" aria-labelledby="vexportTitle"><header><div><span class="mono">ATELIER · RENDU LOCAL</span><h2 id="vexportTitle">Exporter le montage</h2></div><button type="button" class="btn soft" data-export-close aria-label="Fermer">×</button></header><div class="vexport-form"><label>Qualité<select id="vexportQuality"><option value="1280">720p · léger, conseillé sur téléphone</option><option value="1920" selected>1080p · haute qualité</option></select></label><label>Images par seconde<select id="vexportFps"><option value="24">24 i/s</option><option value="30" selected>30 i/s</option></select></label><p class="vexport-note">Le format sera choisi automatiquement selon les possibilités du navigateur (MP4 ou WebM). L’export se fait en temps réel : un montage de 2 minutes demande environ 2 minutes de rendu. Sur téléphone, le réglage 720p limite la charge mémoire et améliore la stabilité.</p><div class="vexport-running" hidden><div class="vexport-progress"><span id="vexportProgress"></span></div><div class="vexport-progress-meta"><span id="vexportStatus">Préparation…</span><b id="vexportPercent">0 %</b></div></div><div class="vexport-result" hidden><b>Export terminé</b><span id="vexportResultMeta"></span><div class="vexport-result-actions"><a id="vexportDownload" class="btn primary" download>Télécharger la vidéo</a><button type="button" id="vexportShare" class="btn soft" hidden>Partager / enregistrer</button></div></div><p class="vexport-error" id="vexportError" hidden></p><footer><button type="button" class="btn soft" data-export-close>Fermer</button><button type="button" class="btn primary" id="vexportStart">Lancer l’export</button><button type="button" class="btn soft danger" id="vexportCancel" hidden>Annuler l’export</button></footer></div></section>';
  document.body.appendChild(modal);
  modal.addEventListener('click',e=>{
   if(e.target===modal||e.target.closest('[data-export-close]')){if(runState)return;close();return}
   if(e.target.closest('#vexportStart'))start();
+  if(e.target.closest('#vexportShare'))shareResult();
   if(e.target.closest('#vexportCancel')){if(runState)runState.cancelled=true;$('#vexportCancel').disabled=true;$('#vexportStatus').textContent='Annulation…'}
  });
  return modal;
@@ -310,7 +311,13 @@ function ensureModal(){
 function close(){
  if(runState)return;
  if(resultUrl){URL.revokeObjectURL(resultUrl);resultUrl=null}
- if(modal){modal.hidden=true;modal.querySelector('#vexportDownload').removeAttribute('href')}
+ exportedFile=null;
+ if(modal){modal.hidden=true;modal.querySelector('#vexportDownload').removeAttribute('href');modal.querySelector('#vexportShare').hidden=true}
+}
+function shareResult(){
+ if(!exportedFile||!navigator.share)return;
+ navigator.share({files:[exportedFile],title:exportedFile.name})
+  .catch(e=>{if(e?.name!=='AbortError')A.toast('Le partage a échoué. Utilise le bouton Télécharger.',4500)});
 }
 function open(args){
  ensureModal();
@@ -318,6 +325,7 @@ function open(args){
  $('#vexportRunning').hidden=true;$('#vexportResult').hidden=true;$('#vexportError').hidden=true;
  $('#vexportStart').hidden=false;$('#vexportStart').disabled=false;$('#vexportCancel').hidden=true;$('#vexportCancel').disabled=false;
  if(resultUrl){URL.revokeObjectURL(resultUrl);resultUrl=null}
+ exportedFile=null;$('#vexportShare').hidden=true;
  const quality=$('#vexportQuality');
  if(window.matchMedia&&window.matchMedia('(max-width: 760px)').matches)quality.value='1280';
  else quality.value='1920';
@@ -341,7 +349,9 @@ async function start(){
   if(resultUrl)URL.revokeObjectURL(resultUrl);
   resultUrl=URL.createObjectURL(result.blob);
   $('#vexportDownload').href=resultUrl;$('#vexportDownload').download=result.filename;
-  $('#vexportResultMeta').textContent=result.filename+' · '+result.width+' × '+result.height+' · '+fmt(result.duration);
+  try{exportedFile=new File([result.blob],result.filename,{type:result.mime});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[exportedFile]}))$('#vexportShare').hidden=false}catch(_){}
+  const size=result.blob.size<1048576?(result.blob.size/1024).toFixed(0)+' Ko':(result.blob.size/1048576).toFixed(1)+' Mo';
+  $('#vexportResultMeta').textContent=result.filename+' · '+result.width+' × '+result.height+' · '+fmt(result.duration)+' · '+size;
   $('#vexportResult').hidden=false;$('#vexportRunning').hidden=true;
  }catch(e){
   if(audioContext&&audioContext.state!=='closed'){try{await audioContext.close()}catch(_){}}
