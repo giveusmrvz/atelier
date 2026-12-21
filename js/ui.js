@@ -174,6 +174,7 @@
   const kindOf = p => p.kind === 'design' ? 'design' : 'carousel';
   const tplsOf = m => A.TPLS.filter(t => t[3] === m);
   A.renderHome = (anim) => {
+    if ($('#videoWorkspace') && !$('#videoWorkspace').hidden) return;
     A.renderTop(); A.showInstallCard();
     const des = S.kind === 'design';
     A.setSeg($('.modules'), b => b.dataset.mod === (des ? 'graphisme' : 'carrousel'));
@@ -201,7 +202,7 @@
   };
   $('#contCard').onclick = e => { const id = e.currentTarget.dataset.open; if (id) location.hash = 'p-' + id };
   $('#modeSeg').onclick = e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m || m === S.mode) return; S.mode = m; A.LS.set('atelier.mode', m); A.renderHome(); A.stagger($('#tpls')) };
-  $('.modules').onclick = e => { const k = e.target.closest('[data-mod]')?.dataset.mod; if (k === 'video') { A.openVideoHome?.(); return } if (k) { const nk = k === 'graphisme' ? 'design' : 'carousel'; if (nk !== S.kind) swapKind(nk); return }
+  $('.modules').onclick = e => { const k = e.target.closest('[data-mod]')?.dataset.mod; if (k === 'video') { A.openVideoHome?.(); return } if (k) { A.closeVideoView?.(); const nk = k === 'graphisme' ? 'design' : 'carousel'; if (nk !== S.kind) swapKind(nk); else A.renderHome(); return }
   };
   let fontT; A.on('font', () => { clearTimeout(fontT); fontT = setTimeout(() => { if (!$('#home').hidden && !swapping) A.renderHome() }, 400) });
   /* changement de module : la barre du haut ne bouge pas, seul le contenu glisse */
