@@ -1,6 +1,6 @@
 /* Atelier — service worker : l'app s'ouvre même hors ligne */
-const CACHE = 'atelier-v2.43.1';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/core.js', 'js/render.js', 'js/ui.js', 'js/pixabay.js', 'js/editor.js', 'js/app.js', 'js/video.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'atelier-v2.43.2';
+const SHELL = ['./', 'index.html', 'css/app.css?v=2.43.2', 'js/core.js?v=2.43.2', 'js/render.js?v=2.43.2', 'js/ui.js?v=2.43.2', 'js/pixabay.js?v=2.43.2', 'js/editor.js?v=2.43.2', 'js/app.js?v=2.43.2', 'js/video.js?v=2.43.2', 'vendor/supabase.js?v=2.43.2', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())) });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())) });
 self.addEventListener('fetch', e => {
