@@ -818,3 +818,14 @@ svg.i.sm{width:16px;height:16px}
  .vtrack-label{left:-112px;width:112px;margin-left:-112px;padding:0 8px}
  .vtrack-remove{right:4px}
 }
+
+
+/* Atelier vidéo — lot 2B : mixage audio */
+.vtrack-label{padding-right:34px}
+.vtrack-mute{align-self:flex-start;border:0;border-radius:6px;background:var(--soft2);color:var(--mute);font-size:9px;line-height:1;padding:3px 6px;max-width:76px}
+.vtrack-mute:hover{color:var(--acc2);background:var(--accs)}
+.vfield output{float:right;color:var(--ink2);font:10px var(--mono)}
+.vfield input.vrange{width:100%;height:18px;padding:0;border:0;background:transparent;accent-color:var(--acc);cursor:pointer}
+.vmaster{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--mute);font-size:11px;white-space:nowrap}
+.vmaster .vrange{width:104px;accent-color:var(--acc)}
+@media(max-width:760px){.vtrack-label{padding-right:34px}.vmaster{width:100%;margin:2px 0 0;justify-content:flex-start}.vmaster .vrange{flex:1}}
