@@ -49,7 +49,7 @@ function formatLabel(mime){return mime&&mime.includes('mp4')?'MP4':'WebM'}
 function visualEnvelope(c,time){
  const length=timelineDuration(c),local=clamp(time-(Number(c.start)||0),0,length);
  const d=clamp(c.transitionDuration??.45,0,Math.min(3,length));
- let alpha=clamp(c.opacity??1,0,1),x=0,scale=1;
+ let alpha=1,x=0,scale=1;
  const apply=(kind,p,enter)=>{
   if(kind==='fade')alpha*=p;
   if(kind==='slide')x+=(enter?1:-1)*(1-p)*.22;
@@ -59,6 +59,28 @@ function visualEnvelope(c,time){
  const remaining=length-local;
  if(d>0&&c.transitionOut&&c.transitionOut!=='none'&&remaining<d)apply(c.transitionOut,remaining/d,false);
  return {alpha:clamp(alpha,0,1),x,scale};
+}
+function animatedVisual(c,time){
+ const base={x:clamp(c.x??c.title?.x??50,0,100),y:clamp(c.y??c.title?.y??50,0,100),scale:clamp(c.scale??1,.1,3),opacity:clamp(c.opacity??1,0,1),rotation:clamp(c.rotation??0,-360,360)};
+ const frames=Array.isArray(c.keyframes)?c.keyframes.filter(k=>Number.isFinite(Number(k.time))).slice().sort((a,b)=>a.time-b.time):[];
+ if(!frames.length)return base;
+ const local=clamp(time-(Number(c.start)||0),0,timelineDuration(c));
+ const read=k=>({
+  x:clamp(k.x??base.x,0,100),y:clamp(k.y??base.y,0,100),
+  scale:clamp(k.scale??base.scale,.1,3),opacity:clamp(k.opacity??base.opacity,0,1),
+  rotation:clamp(k.rotation??base.rotation,-360,360)
+ });
+ if(local<=Number(frames[0].time))return {...base,...read(frames[0])};
+ if(local>=Number(frames[frames.length-1].time))return {...base,...read(frames[frames.length-1])};
+ for(let i=0;i<frames.length-1;i++){
+  const left=frames[i],right=frames[i+1],lt=Number(left.time),rt=Number(right.time);
+  if(local>=lt&&local<=rt){
+   const t=rt===lt?1:(local-lt)/(rt-lt),a=read(left),b=read(right),out={};
+   ['x','y','scale','opacity','rotation'].forEach(key=>out[key]=a[key]+(b[key]-a[key])*t);
+   return {...base,...out};
+  }
+ }
+ return base;
 }
 function audioEnvelope(c,time){
  const length=timelineDuration(c),local=clamp(time-(Number(c.start)||0),0,length);
@@ -117,11 +139,10 @@ function createCanvasRenderer(project,width,height,images,videos){
   ctx.save();ctx.fillStyle='#000';ctx.fillRect(0,0,width,height);
   const base=activeBase(time);
   if(base){
-   const asset=videos.get(base.id)||mediaForId(base.mid),motion=visualEnvelope(base,time);
-   const elapsed=Math.max(0,time-(Number(base.start)||0)),speed=speedOf(base);
-   ctx.save();ctx.globalAlpha=motion.alpha;ctx.filter=filterFor(base);
-   const cx=width/2+motion.x*width,cy=height/2,sx=motion.scale;
-   ctx.translate(cx,cy);ctx.scale(sx,sx);ctx.translate(-width/2,-height/2);
+   const asset=videos.get(base.id)||mediaForId(base.mid),motion=visualEnvelope(base,time),state=animatedVisual(base,time);
+   ctx.save();ctx.globalAlpha=motion.alpha*state.opacity;ctx.filter=filterFor(base);
+   const cx=width*state.x/100+motion.x*width,cy=height*state.y/100,sx=motion.scale*state.scale;
+   ctx.translate(cx,cy);ctx.rotate(state.rotation*Math.PI/180);ctx.scale(sx,sx);ctx.translate(-width/2,-height/2);
    if(asset&&asset.tagName==='VIDEO'){
     if(asset.readyState>=2){const rect=containRect(asset.videoWidth||width,asset.videoHeight||height,width,height);ctx.drawImage(asset,rect.x,rect.y,rect.w,rect.h)}
    }else if(asset&&asset.complete!==false){drawImageFit(asset,0,0,width,height)}
@@ -129,15 +150,17 @@ function createCanvasRenderer(project,width,height,images,videos){
   }
   overlayClips.forEach(c=>{
    const local=time-(Number(c.start)||0);if(local<0||local>=timelineDuration(c))return;
-   const motion=visualEnvelope(c,time),asset=mediaForId(c.mid);
-   ctx.save();ctx.globalAlpha=motion.alpha;ctx.filter=filterFor(c);
-   const x=width*clamp(c.x??c.title?.x??50,0,100)/100,y=height*clamp(c.y??c.title?.y??50,0,100)/100;
-   ctx.translate(x+motion.x*width,y);ctx.scale(motion.scale,motion.scale);ctx.translate(-x,-y);
-   if(c.type==='title'){drawTitle(ctx,c,width,height,projectScale)}
-   else if(asset&&asset.complete!==false){
+   const motion=visualEnvelope(c,time),state=animatedVisual(c,time),asset=mediaForId(c.mid);
+   ctx.save();ctx.globalAlpha=motion.alpha*state.opacity;ctx.filter=filterFor(c);
+   const x=width*state.x/100,y=height*state.y/100;
+   ctx.translate(x+motion.x*width,y);ctx.rotate(state.rotation*Math.PI/180);ctx.scale(motion.scale*state.scale,motion.scale*state.scale);
+   if(c.type==='title'){
+    const animated={...c,x:state.x,y:state.y,title:{...(c.title||{}),x:state.x,y:state.y}};
+    drawTitle(ctx,animated,width,height,projectScale);
+   }else if(asset&&asset.complete!==false){
     const targetW=width*clamp(c.width||42,10,100)/100;
     const iw=asset.naturalWidth||asset.width||1,ih=asset.naturalHeight||asset.height||1,targetH=targetW*ih/iw;
-    ctx.drawImage(asset,x-targetW/2,y-targetH/2,targetW,targetH);
+    ctx.drawImage(asset,-targetW/2,-targetH/2,targetW,targetH);
    }
    ctx.restore();
   });
