@@ -376,7 +376,7 @@ root().addEventListener('change',e=>{
  if(e.target.id==='vimagefiles'){importFiles(e.target.files||[],true);e.target.value='';return}
  if(e.target.id==='vname'&&project){project.name=e.target.value.trim()||'Montage sans titre';save();return}
  if(e.target.id==='vkeyX'||e.target.id==='vkeyY'||e.target.id==='vkeyScale'||e.target.id==='vkeyOpacity'||e.target.id==='vkeyRotation'){
-  const c=selected();if(c){if(playing)pauseTimeline();const map={vkeyX:['x',Number(e.target.value)],vkeyY:['y',Number(e.target.value)],vkeyScale:['scale',Number(e.target.value)/100],vkeyOpacity:['opacity',Number(e.target.value)/100],vkeyRotation:['rotation',Number(e.target.value)]},[key,value]=map[e.target.id];setVisualValues(c,{[key]:value},project.playhead||0);if(playing)pauseTimeline();save();render()}return;
+  const requested=Number(e.target.value);if(playing)pauseTimeline();const c=selected();if(c){const map={vkeyX:['x',requested],vkeyY:['y',requested],vkeyScale:['scale',requested/100],vkeyOpacity:['opacity',requested/100],vkeyRotation:['rotation',requested]},[key,value]=map[e.target.id];setVisualValues(c,{[key]:value},project.playhead||0);save();render()}return;
  }
  if(e.target.id==='vmaster'&&project){if(playing)pauseTimeline();project.masterVolume=A.clamp(Number(e.target.value)/100,0,1);save();render();return}
  const c=selected();if(!c)return;
