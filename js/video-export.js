@@ -153,14 +153,14 @@ function createCanvasRenderer(project,width,height,images,videos){
    const motion=visualEnvelope(c,time),state=animatedVisual(c,time),asset=mediaForId(c.mid);
    ctx.save();ctx.globalAlpha=motion.alpha*state.opacity;ctx.filter=filterFor(c);
    const x=width*state.x/100,y=height*state.y/100;
-   ctx.translate(x+motion.x*width,y);ctx.rotate(state.rotation*Math.PI/180);ctx.scale(motion.scale*state.scale,motion.scale*state.scale);
+   ctx.translate(x+motion.x*width,y);ctx.rotate(state.rotation*Math.PI/180);ctx.scale(motion.scale*state.scale,motion.scale*state.scale);ctx.translate(-x,-y);
    if(c.type==='title'){
     const animated={...c,x:state.x,y:state.y,title:{...(c.title||{}),x:state.x,y:state.y}};
     drawTitle(ctx,animated,width,height,projectScale);
    }else if(asset&&asset.complete!==false){
     const targetW=width*clamp(c.width||42,10,100)/100;
     const iw=asset.naturalWidth||asset.width||1,ih=asset.naturalHeight||asset.height||1,targetH=targetW*ih/iw;
-    ctx.drawImage(asset,-targetW/2,-targetH/2,targetW,targetH);
+    ctx.drawImage(asset,x-targetW/2,y-targetH/2,targetW,targetH);
    }
    ctx.restore();
   });
