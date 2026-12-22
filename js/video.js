@@ -90,14 +90,64 @@ function effectFilter(c){
  const b=A.clamp(Number(c?.brightness??100),40,180),s=A.clamp(Number(c?.saturation??100),0,200);
  return [presets[c?.effect]||'','brightness('+b+'%)','saturate('+s+'%)'].filter(Boolean).join(' ');
 }
+const VISUAL_KEYS=['x','y','scale','opacity','rotation'];
+function visualBase(c){
+ return {x:A.clamp(Number(c.x??c.title?.x??50),0,100),y:A.clamp(Number(c.y??c.title?.y??50),0,100),scale:A.clamp(Number(c.scale??1),.1,3),opacity:A.clamp(Number(c.opacity??1),0,1),rotation:A.clamp(Number(c.rotation??0),-360,360)};
+}
+function visualLocalTime(c,absolute=project?.playhead||0){return A.clamp((Number(absolute)||0)-(Number(c.start)||0),0,timelineDuration(c))}
+function visualAt(c,absolute=project?.playhead||0){
+ const base=visualBase(c),frames=Array.isArray(c.keyframes)?c.keyframes.filter(k=>Number.isFinite(Number(k.time))).slice().sort((a,b)=>a.time-b.time):[];
+ if(!frames.length)return base;
+ const local=visualLocalTime(c,absolute),read=k=>Object.fromEntries(VISUAL_KEYS.map(key=>{const lo=key==='scale'?.1:key==='opacity'?0:key==='rotation'?-360:0,hi=key==='scale'?3:key==='opacity'?1:key==='rotation'?360:100;return [key,A.clamp(Number(k[key]??base[key]),lo,hi)]}));
+ if(local<=Number(frames[0].time))return {...base,...read(frames[0])};
+ if(local>=Number(frames[frames.length-1].time))return {...base,...read(frames[frames.length-1])};
+ for(let i=0;i<frames.length-1;i++){
+  const left=frames[i],right=frames[i+1],lt=Number(left.time),rt=Number(right.time);
+  if(local>=lt&&local<=rt){const t=rt===lt?1:(local-lt)/(rt-lt),a=read(left),b=read(right),out={};VISUAL_KEYS.forEach(key=>out[key]=a[key]+(b[key]-a[key])*t);return {...base,...out}}
+ }
+ return base;
+}
+function keyframeAt(c,absolute=project?.playhead||0){
+ const local=visualLocalTime(c,absolute);
+ return (c.keyframes||[]).find(k=>Math.abs(Number(k.time)-local)<=.035)||null;
+}
+function writeVisualBase(c,changes){
+ Object.entries(changes).forEach(([key,value])=>{
+  if(key==='x'||key==='y'){if(c.type==='title'){c.title ||= {};c.title[key]=A.clamp(value,0,100)}else c[key]=A.clamp(value,0,100)}
+  else if(key==='scale')c.scale=A.clamp(value,.1,3);
+  else if(key==='opacity')c.opacity=A.clamp(value,0,1);
+  else if(key==='rotation')c.rotation=A.clamp(value,-360,360);
+ });
+}
+function setVisualValues(c,changes,absolute=project?.playhead||0){
+ if(Array.isArray(c.keyframes)&&c.keyframes.length){
+  const local=visualLocalTime(c,absolute),current=visualAt(c,absolute),time=Number(local.toFixed(2));
+  let frame=keyframeAt(c,absolute);
+  if(!frame){frame={time,...current};c.keyframes.push(frame);c.keyframes.sort((a,b)=>a.time-b.time)}
+  Object.entries(changes).forEach(([key,value])=>{if(VISUAL_KEYS.includes(key))frame[key]=key==='x'||key==='y'?A.clamp(value,0,100):key==='scale'?A.clamp(value,.1,3):key==='opacity'?A.clamp(value,0,1):A.clamp(value,-360,360)});
+ }else writeVisualBase(c,changes);
+}
+function addKeyframe(c,absolute=project?.playhead||0){
+ const time=Number(visualLocalTime(c,absolute).toFixed(2)),state=visualAt(c,absolute);c.keyframes ||= [];
+ let frame=keyframeAt(c,absolute);if(!frame){frame={time,...state};c.keyframes.push(frame)}else Object.assign(frame,{time,...state});
+ c.keyframes.sort((a,b)=>a.time-b.time);return frame;
+}
+function removeCurrentKeyframe(c,absolute=project?.playhead||0){
+ const frame=keyframeAt(c,absolute);if(!frame)return false;c.keyframes=c.keyframes.filter(k=>k!==frame);return true;
+}
+function navigateKeyframe(c,direction){
+ const frames=(c.keyframes||[]).slice().sort((a,b)=>a.time-b.time),local=visualLocalTime(c);if(!frames.length)return false;
+ const target=direction<0?frames.filter(k=>Number(k.time)<local-.035).pop():frames.find(k=>Number(k.time)>local+.035);
+ if(!target)return false;project.playhead=(Number(c.start)||0)+Number(target.time);save();render();return true;
+}
 function visualMotion(c,time){
- const length=timelineDuration(c),local=A.clamp(time-(c.start||0),0,length),d=A.clamp(Number(c.transitionDuration??.45),0,Math.min(3,length));
- let opacity=A.clamp(Number(c.opacity??1),0,1),x=0,scale=1;
- const apply=(kind,p,enter)=>{if(kind==='fade')opacity*=p;if(kind==='slide')x+=(enter?1:-1)*(1-p)*22;if(kind==='zoom')scale*=enter?.88+.12*p:1+.12*(1-p)};
+ const length=timelineDuration(c),local=A.clamp(time-(c.start||0),0,length),d=A.clamp(Number(c.transitionDuration??.45),0,Math.min(3,length)),state=visualAt(c,time);
+ let opacity=1,slideX=0,transitionScale=1;
+ const apply=(kind,p,enter)=>{if(kind==='fade')opacity*=p;if(kind==='slide')slideX+=(enter?1:-1)*(1-p)*22;if(kind==='zoom')transitionScale*=enter?.88+.12*p:1+.12*(1-p)};
  if(d>0&&c.transitionIn&&c.transitionIn!=='none'&&local<d)apply(c.transitionIn,local/d,true);
  const remaining=length-local;
  if(d>0&&c.transitionOut&&c.transitionOut!=='none'&&remaining<d)apply(c.transitionOut,remaining/d,false);
- return {opacity:A.clamp(opacity,0,1),x,scale};
+ return {...state,opacity:A.clamp(state.opacity*opacity,0,1),slideX,scale:state.scale*transitionScale};
 }
 function overlayStyle(c){
  const x=A.clamp(Number(c.x??c.title?.x??50),0,100),y=A.clamp(Number(c.y??c.title?.y??50),0,100);
@@ -126,11 +176,17 @@ function updatePreviewMotion(time){
   const c=project.clips.find(x=>x.id===el.dataset.overlayClip);if(!c)return;
   const local=time-(c.start||0),active=local>=0&&local<timelineDuration(c),motion=visualMotion(c,time);
   el.hidden=!active;el.style.opacity=active?motion.opacity:0;
-  el.style.transform='translate(calc(-50% + '+motion.x+'%), -50%) scale('+motion.scale+')';
+  el.style.left=motion.x+'%';el.style.top=motion.y+'%';
+  el.style.width=(c.type==='title'?A.clamp(Number(c.title?.width)||82,15,100):A.clamp(Number(c.width)||42,10,100))+'%';
+  el.style.transform='translate(calc(-50% + '+motion.slideX+'%), -50%) scale('+motion.scale+') rotate('+motion.rotation+'deg)';
   el.style.pointerEvents=playing?'none':'auto';
  });
  const base=baseClipAt(time),v=$('#vplayer'),im=$('#vstill');
- if(base){const m=mediaFor(base.mid),motion=visualMotion(base,time),el=m?.type.startsWith('video/')?v:im;if(el){el.style.opacity=motion.opacity;el.style.transform='translateX('+motion.x+'%) scale('+motion.scale+')';el.style.filter=effectFilter(base)}}
+ if(base){const m=mediaFor(base.mid),motion=visualMotion(base,time),el=m?.type.startsWith('video/')?v:im;if(el){
+  el.style.opacity=motion.opacity;el.style.left=motion.x+'%';el.style.top=motion.y+'%';el.style.right='auto';el.style.bottom='auto';
+  el.style.transform='translate(calc(-50% + '+motion.slideX+'%), -50%) scale('+motion.scale+') rotate('+motion.rotation+'deg)';
+  el.style.filter=effectFilter(base);
+ }}
 }
 async function setBasePreview(clip,time,autoplay=false){
  const v=$('#vplayer'),im=$('#vstill'),placeholder=$('#vplaceholder');
@@ -222,14 +278,15 @@ function render(){
  const clip=selected(),media=clip&&mediaFor(clip.mid),clipTrack=clip&&project.tracks.find(t=>t.id===clip.track);
  const audioSelected=!!(clip&&(media?.type.startsWith('audio/')||media?.type.startsWith('video/')));
  const visualSelected=!!(clip&&(clip.type==='title'||clip.type==='image'||media?.type.startsWith('video/')||media?.type.startsWith('image/')));
+ const visualState=visualSelected?visualAt(clip,project.playhead||0):null,keyCount=visualSelected?(clip.keyframes||[]).length:0,atKeyframe=visualSelected?!!keyframeAt(clip,project.playhead||0):false;
  const base=baseClipAt(project.playhead||0),baseMedia=base&&mediaFor(base.mid);
  const len=Math.max(10,total(),project.playhead||0),scale=zoom,width=Math.max(760,len*scale+80);
  const ruler=Array.from({length:Math.ceil(len/5)+1},(_,i)=>'<span style="left:'+(i*5*scale)+'px">'+fmt(i*5)+'</span>').join('');
  const tracks=project.tracks.map(t=>{
   const clips=project.clips.filter(c=>c.track===t.id).map(c=>{
    const m=mediaFor(c.mid),label=c.type==='title'?(c.title?.text||'Titre'):m?.name||'Média';
-   const klass=c.type==='title'||c.type==='image'?'overlay':t.type;
-   return '<div class="vclip '+(c.id===activeClip?'selected':'')+' '+klass+'" data-vclip="'+c.id+'" style="left:'+((c.start||0)*scale)+'px;width:'+Math.max(34,timelineDuration(c)*scale)+'px"><span class="vtrim left" data-edge="left" title="Rogner le début"></span><b>'+esc(label)+'</b><small>'+fmt(timelineDuration(c))+'</small><span class="vtrim right" data-edge="right" title="Rogner la fin"></span></div>';
+   const klass=c.type==='title'||c.type==='image'?'overlay':t.type,marks=(c.keyframes||[]).map(k=>'<i class="vkey-mark" style="left:'+A.clamp(Number(k.time)/Math.max(.1,timelineDuration(c))*100,0,100)+'%"></i>').join('');
+   return '<div class="vclip '+(c.id===activeClip?'selected':'')+' '+klass+'" data-vclip="'+c.id+'" style="left:'+((c.start||0)*scale)+'px;width:'+Math.max(34,timelineDuration(c)*scale)+'px">'+marks+'<span class="vtrim left" data-edge="left" title="Rogner le début"></span><b>'+esc(label)+'</b><small>'+fmt(timelineDuration(c))+'</small><span class="vtrim right" data-edge="right" title="Rogner la fin"></span></div>';
   }).join('');
   return '<div class="vtrack '+t.type+'"><div class="vtrack-label"><b>'+esc(t.name)+'</b><small>'+t.type.toUpperCase()+'</small>'+(t.type==='audio'?'<button class="vtrack-mute" data-vtrack-mute="'+t.id+'">'+(t.muted?'Son coupé':'Son actif')+'</button>':'')+'<button class="vtrack-remove" data-vtrack-remove="'+t.id+'" title="Supprimer cette piste" aria-label="Supprimer '+esc(t.name)+'">×</button></div><div class="vtrack-lane" data-track="'+t.id+'" style="width:'+width+'px">'+clips+'</div></div>';
  }).join('');
@@ -242,11 +299,14 @@ function render(){
  const visualControls=visualSelected
   ?'<div class="vpanel-title">Effets visuels</div><label class="vfield">Préréglage<select id="veffect"><option value="none" '+(!clip.effect||clip.effect==='none'?'selected':'')+'>Original</option><option value="vivid" '+(clip.effect==='vivid'?'selected':'')+'>Vif</option><option value="mono" '+(clip.effect==='mono'?'selected':'')+'>Noir et blanc</option><option value="vintage" '+(clip.effect==='vintage'?'selected':'')+'>Vintage</option><option value="soft" '+(clip.effect==='soft'?'selected':'')+'>Doux</option></select></label><label class="vfield">Luminosité<input class="vrange" id="vbrightness" type="range" min="40" max="180" value="'+Math.round(Number(clip.brightness??100))+'"></label><label class="vfield">Saturation<input class="vrange" id="vsaturation" type="range" min="0" max="200" value="'+Math.round(Number(clip.saturation??100))+'"></label><div class="vpanel-title">Transitions</div><label class="vfield">Entrée<select id="vtransitionin">'+['none','fade','slide','zoom'].map(n=>'<option value="'+n+'" '+((clip.transitionIn||'fade')===n?'selected':'')+'>'+({none:'Aucune',fade:'Fondu',slide:'Glissement',zoom:'Zoom'}[n])+'</option>').join('')+'</select></label><label class="vfield">Sortie<select id="vtransitionout">'+['none','fade','slide','zoom'].map(n=>'<option value="'+n+'" '+((clip.transitionOut||'fade')===n?'selected':'')+'>'+({none:'Aucune',fade:'Fondu',slide:'Glissement',zoom:'Zoom'}[n])+'</option>').join('')+'</select></label><label class="vfield">Durée de transition (s)<input id="vtransitionduration" type="number" min="0" max="3" step=".1" value="'+Number(clip.transitionDuration??.45)+'"></label>'
   : '';
+ const animationControls=visualSelected
+  ?'<div class="vpanel-title">Animation · Images clés</div><div class="vkey-actions"><button class="btn soft" data-vkey-add>＋ '+(atKeyframe?'Mettre à jour':'Ajouter une image clé')+'</button><button class="btn soft" data-vkey-prev '+(!keyCount?'disabled':'')+' aria-label="Image clé précédente">‹</button><button class="btn soft" data-vkey-next '+(!keyCount?'disabled':'')+' aria-label="Image clé suivante">›</button><button class="btn soft danger" data-vkey-delete '+(!atKeyframe?'disabled':'')+' aria-label="Supprimer l’image clé actuelle">×</button></div><p class="vhelp">'+keyCount+' image(s) clé · position '+fmt(visualLocalTime(clip,project.playhead||0))+' dans le clip. Déplace la tête de lecture puis modifie les valeurs pour créer une animation.</p><label class="vfield">Position X <output id="vkeyXLabel">'+Math.round(visualState.x)+' %</output><input class="vrange" id="vkeyX" type="range" min="0" max="100" step="1" value="'+Math.round(visualState.x)+'"></label><label class="vfield">Position Y <output id="vkeyYLabel">'+Math.round(visualState.y)+' %</output><input class="vrange" id="vkeyY" type="range" min="0" max="100" step="1" value="'+Math.round(visualState.y)+'"></label><label class="vfield">Taille <output id="vkeyScaleLabel">'+Math.round(visualState.scale*100)+' %</output><input class="vrange" id="vkeyScale" type="range" min="10" max="300" step="1" value="'+Math.round(visualState.scale*100)+'"></label><label class="vfield">Opacité <output id="vkeyOpacityLabel">'+Math.round(visualState.opacity*100)+' %</output><input class="vrange" id="vkeyOpacity" type="range" min="0" max="100" step="1" value="'+Math.round(visualState.opacity*100)+'"></label><label class="vfield">Rotation <output id="vkeyRotationLabel">'+Math.round(visualState.rotation)+'°</output><input class="vrange" id="vkeyRotation" type="range" min="-180" max="180" step="1" value="'+Math.round(visualState.rotation)+'"></label>'
+  : '';
  const audioControls=audioSelected
   ?'<div class="vpanel-title">Réglages audio</div><button class="btn soft" data-vclip-mute>'+(clip.muted?'Activer le son':'Couper le son du clip')+'</button><label class="vfield">Volume du clip <output id="vvolumeLabel">'+Math.round(Number(clip.volume??1)*100)+' %</output><input class="vrange" id="vvolume" type="range" min="0" max="100" step="1" value="'+Math.round(Number(clip.volume??1)*100)+'"></label><label class="vfield">Fondu entrant (s)<input id="vfadein" type="number" min="0" max="'+timelineDuration(clip).toFixed(1)+'" step=".1" value="'+(Number(clip.fadeIn)||0)+'"></label><label class="vfield">Fondu sortant (s)<input id="vfadeout" type="number" min="0" max="'+timelineDuration(clip).toFixed(1)+'" step=".1" value="'+(Number(clip.fadeOut)||0)+'"></label><label class="vfield">Volume de la piste <output id="vtrackvolumeLabel">'+Math.round(Number(clipTrack?.volume??1)*100)+' %</output><input class="vrange" id="vtrackvolume" type="range" min="0" max="100" step="1" value="'+Math.round(Number(clipTrack?.volume??1)*100)+'"></label><p class="vhelp">Les fondus sont appliqués à la lecture. Les réglages sont conservés dans le projet.</p>'
   : '';
  const inspector=clip
-  ?'<div class="vpanel-title">Clip sélectionné</div><label class="vfield">Début source (s)<input id="vin" type="number" min="0" step=".1" value="'+(clip.in||0)+'"></label><label class="vfield">Fin source (s)<input id="vout" type="number" min=".1" step=".1" value="'+(clip.out??clip.duration)+'"></label><label class="vfield">Vitesse<select id="vspeed">'+[.25,.5,.75,1,1.25,1.5,2].map(n=>'<option value="'+n+'" '+((clip.speed||1)===n?'selected':'')+'>'+n+'×</option>').join('')+'</select></label>'+titleControls+imageControls+visualControls+audioControls+'<button class="btn soft" data-vsplit>Scinder à la tête de lecture</button><button class="btn soft danger" data-vdelete>Supprimer le clip</button>'
+  ?'<div class="vpanel-title">Clip sélectionné</div><label class="vfield">Début source (s)<input id="vin" type="number" min="0" step=".1" value="'+(clip.in||0)+'"></label><label class="vfield">Fin source (s)<input id="vout" type="number" min=".1" step=".1" value="'+(clip.out??clip.duration)+'"></label><label class="vfield">Vitesse<select id="vspeed">'+[.25,.5,.75,1,1.25,1.5,2].map(n=>'<option value="'+n+'" '+((clip.speed||1)===n?'selected':'')+'>'+n+'×</option>').join('')+'</select></label>'+titleControls+imageControls+visualControls+animationControls+audioControls+'<button class="btn soft" data-vsplit>Scinder à la tête de lecture</button><button class="btn soft danger" data-vdelete>Supprimer le clip</button>'
   :'<div class="vselection-hint">Sélectionne un clip dans la timeline pour régler son apparence, son découpage ou son son.</div>';
  root().innerHTML='<header class="vhead"><button class="btn soft" data-vback>← Projets</button><input class="vname" id="vname" value="'+esc(project.name)+'" aria-label="Nom du montage"><span class="vsave">Sauvegarde automatique</span><button class="btn primary" data-vexport>Exporter</button></header>'+
  '<div class="vworkspace"><section class="vpreview"><div class="vpreview-frame" id="vpreviewFrame"><video id="vplayer" playsinline hidden></video><img id="vstill" alt="Aperçu du média" hidden><div id="vplaceholder" class="vplaceholder"><span>▶</span><b>Prévisualisation</b><small>Ajoute une vidéo ou une image pour commencer</small></div><div class="vpreview-overlays" id="vpreviewOverlays"></div></div><div class="vpreview-meta"><span>'+esc(baseMedia?.name||'Aperçu du montage')+'</span><span>'+fmt(project.playhead||0)+' / '+fmt(len)+'</span></div></section>'+
@@ -284,6 +344,10 @@ root().addEventListener('click',async e=>{
  if(b.hasAttribute('data-vadd')){$('#vfiles').click();return}
  if(b.hasAttribute('data-vimage')){$('#vimagefiles').click();return}
  if(b.hasAttribute('data-vtitle')){addTitle();return}
+ if(b.hasAttribute('data-vkey-add')){const c=selected();if(c){addKeyframe(c);save();render()}return}
+ if(b.hasAttribute('data-vkey-prev')){const c=selected();if(c)navigateKeyframe(c,-1);return}
+ if(b.hasAttribute('data-vkey-next')){const c=selected();if(c)navigateKeyframe(c,1);return}
+ if(b.hasAttribute('data-vkey-delete')){const c=selected();if(c){if(removeCurrentKeyframe(c)){save();render()}else A.toast('Aucune image clé à supprimer à cet endroit.')}return}
  if(b.dataset.overlayClip){if(playing)pauseTimeline();activeClip=b.dataset.overlayClip;render();return}
  if(b.dataset.vzoom){zoom=A.clamp(zoom+(Number(b.dataset.vzoom)>0?8:-8),20,120);render();return}
  if(b.hasAttribute('data-vsnap')){snapEnabled=!snapEnabled;render();return}
@@ -299,6 +363,9 @@ root().addEventListener('change',e=>{
  if(e.target.id==='vfiles'){importFiles(e.target.files||[]);e.target.value='';return}
  if(e.target.id==='vimagefiles'){importFiles(e.target.files||[],true);e.target.value='';return}
  if(e.target.id==='vname'&&project){project.name=e.target.value.trim()||'Montage sans titre';save();return}
+ if(e.target.id==='vkeyX'||e.target.id==='vkeyY'||e.target.id==='vkeyScale'||e.target.id==='vkeyOpacity'||e.target.id==='vkeyRotation'){
+  const c=selected();if(c){const map={vkeyX:['x',Number(e.target.value)],vkeyY:['y',Number(e.target.value)],vkeyScale:['scale',Number(e.target.value)/100],vkeyOpacity:['opacity',Number(e.target.value)/100],vkeyRotation:['rotation',Number(e.target.value)]},[key,value]=map[e.target.id];setVisualValues(c,{[key]:value},project.playhead||0);if(playing)pauseTimeline();save();render()}return;
+ }
  if(e.target.id==='vmaster'&&project){if(playing)pauseTimeline();project.masterVolume=A.clamp(Number(e.target.value)/100,0,1);save();render();return}
  const c=selected();if(!c)return;
  if(e.target.id==='vin')c.in=A.clamp(Number(e.target.value)||0,0,(c.out??c.duration)-.1);
@@ -331,7 +398,7 @@ root().addEventListener('pointerdown',e=>{
  const overlayEl=e.target.closest('[data-overlay-clip]');
  if(overlayEl&&project){
   const c=project.clips.find(x=>x.id===overlayEl.dataset.overlayClip),rect=$('#vpreviewFrame')?.getBoundingClientRect();
-  if(c&&rect){activeClip=c.id;overlayDragState={c,originX:e.clientX,originY:e.clientY,x:Number(c.x??c.title?.x??50),y:Number(c.y??c.title?.y??50)};overlayEl.setPointerCapture?.(e.pointerId);e.preventDefault();return}
+  if(c&&rect){activeClip=c.id;const state=visualAt(c,project.playhead||0);overlayDragState={c,originX:e.clientX,originY:e.clientY,x:state.x,y:state.y};overlayEl.setPointerCapture?.(e.pointerId);e.preventDefault();return}
  }
  const clipEl=e.target.closest('[data-vclip]');
  if(clipEl&&project){
@@ -348,7 +415,7 @@ root().addEventListener('pointerdown',e=>{
  }
 });
 root().addEventListener('pointermove',e=>{
- if(overlayDragState){const d=overlayDragState,rect=$('#vpreviewFrame')?.getBoundingClientRect();if(rect){const nx=A.clamp(d.x+(e.clientX-d.originX)/rect.width*100,0,100),ny=A.clamp(d.y+(e.clientY-d.originY)/rect.height*100,0,100);if(d.c.type==='title'){d.c.title.x=nx;d.c.title.y=ny}else{d.c.x=nx;d.c.y=ny}const el=root().querySelector('[data-overlay-clip="'+d.c.id+'"]');if(el){el.style.left=nx+'%';el.style.top=ny+'%'}}return}
+ if(overlayDragState){const d=overlayDragState,rect=$('#vpreviewFrame')?.getBoundingClientRect();if(rect){const nx=A.clamp(d.x+(e.clientX-d.originX)/rect.width*100,0,100),ny=A.clamp(d.y+(e.clientY-d.originY)/rect.height*100,0,100);setVisualValues(d.c,{x:nx,y:ny},project.playhead||0);updatePreviewMotion(project.playhead||0)}return}
  const d=dragState;if(!d)return;const delta=(e.clientX-d.originX)/d.px,c=d.c;
  if(d.edge==='left'){
   const speed=clipSpeed(c),maxShift=(d.originOut-d.originIn-.1)/speed;let shift=A.clamp(delta,-d.originStart,maxShift);
@@ -375,6 +442,9 @@ root().addEventListener('input',e=>{
  if(e.target.id==='vimageWidth'&&project){const c=selected();if(c?.type==='image'){c.width=Number(e.target.value);renderPreviewOverlays()}return}
  if(e.target.id==='vimageOpacity'&&project){const c=selected();if(c?.type==='image'){c.opacity=Number(e.target.value)/100;renderPreviewOverlays()}return}
  if((e.target.id==='vbrightness'||e.target.id==='vsaturation')&&project){const c=selected();if(c){c[e.target.id==='vbrightness'?'brightness':'saturation']=Number(e.target.value);updatePreviewMotion(project.playhead||0)}return}
+ if(e.target.id==='vkeyX'||e.target.id==='vkeyY'||e.target.id==='vkeyScale'||e.target.id==='vkeyOpacity'||e.target.id==='vkeyRotation'){
+  const c=selected();if(c){const map={vkeyX:['x',Number(e.target.value)],vkeyY:['y',Number(e.target.value)],vkeyScale:['scale',Number(e.target.value)/100],vkeyOpacity:['opacity',Number(e.target.value)/100],vkeyRotation:['rotation',Number(e.target.value)]},[key,value]=map[e.target.id];setVisualValues(c,{[key]:value},project.playhead||0);updatePreviewMotion(project.playhead||0);const label=$('#'+e.target.id+'Label');if(label)label.textContent=e.target.id==='vkeyRotation'?Math.round(value)+'°':Math.round(e.target.value)+' %'}return;
+ }
  if(e.target.id==='vvolume'&&project){const c=selected();if(c){c.volume=A.clamp(Number(e.target.value)/100,0,1);const o=$('#vvolumeLabel');if(o)o.textContent=Math.round(c.volume*100)+' %'}return}
  if(e.target.id==='vtrackvolume'&&project){const c=selected(),t=c&&project.tracks.find(x=>x.id===c.track);if(t){t.volume=A.clamp(Number(e.target.value)/100,0,1);const o=$('#vtrackvolumeLabel');if(o)o.textContent=Math.round(t.volume*100)+' %'}return}
  if(e.target.id==='vmaster'&&project){project.masterVolume=A.clamp(Number(e.target.value)/100,0,1);return}
