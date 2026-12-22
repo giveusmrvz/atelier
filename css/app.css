@@ -926,3 +926,21 @@ svg.i.sm{width:16px;height:16px}
 .vexport-result-actions{display:flex;gap:8px;flex-wrap:wrap}
 .vexport-result-actions .btn{flex:1}
 @media(max-width:600px){.vexport-result-actions{display:grid;grid-template-columns:1fr}}
+
+
+/* Atelier vidéo — lot 3A : images clés et animations */
+.vkey-actions{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,40px);gap:6px;align-items:stretch}
+.vkey-actions .btn{min-width:0;min-height:40px;padding:0 8px;font-size:12px}
+.vkey-actions .btn:disabled{opacity:.35;cursor:not-allowed}
+.vkey-actions [data-vkey-add]{white-space:normal;line-height:1.2}
+.vkey-mark{position:absolute;z-index:3;top:3px;bottom:3px;width:3px;transform:translateX(-50%);border-radius:4px;background:var(--acc);box-shadow:0 0 0 1px rgba(0,0,0,.4);pointer-events:none}
+.vclip.overlay .vkey-mark{background:#fff1b7}
+.vfield output{font-variant-numeric:tabular-nums}
+@media(max-width:760px){
+ .vkey-actions{grid-template-columns:minmax(0,1fr) repeat(3,44px);gap:5px}
+ .vkey-actions .btn{min-height:44px;font-size:11px}
+ .vkey-actions [data-vkey-add]{font-size:12px}
+}
+@media(min-width:761px){
+ .vinspector .vkey-actions{position:sticky;bottom:0;padding:4px 0;background:var(--panel)}
+}
