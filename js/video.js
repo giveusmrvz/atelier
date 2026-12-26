@@ -22,7 +22,9 @@ function mediaFor(id){return S.media.find(m=>m.id===id)}
 async function blobUrl(m){if(urls.has(m.id))return urls.get(m.id);const b=await Store.getBlob(m.path);const u=URL.createObjectURL(b);urls.set(m.id,u);return u}
 function selected(){return project?.clips.find(c=>c.id===activeClip)||null}
 function clipDuration(c){return Math.max(.1,(c.out??c.duration)-(c.in||0))}
-function clipSpeed(c){return A.clamp(Number(c.speed)||1,.25,2)}
+function clipSpeed(c){return A.clamp(Number(c.speed)||1,.25,4)}
+/* position dans la source : avance normalement, ou recule (lecture à l'envers) */
+function clipSourceTime(c,local){const sp=clipSpeed(c),inP=Number(c.in)||0,outP=Number(c.out??c.duration)||inP+.1;return c.reverse?A.clamp(outP-local*sp,inP,outP):inP+local*sp}
 function timelineDuration(c){return clipDuration(c)/clipSpeed(c)}
 function total(){return project?.clips.reduce((n,c)=>Math.max(n,(c.start||0)+timelineDuration(c)),0)||0}
 function stopAudioNodes(){
@@ -214,12 +216,12 @@ async function setBasePreview(clip,time,autoplay=false){
   target.hidden=false;other.hidden=true;if(placeholder)placeholder.hidden=true;
   const needsLoad=target.dataset.clipId!==clip.id;
   if(needsLoad){target.dataset.clipId=clip.id;target.src=url;if(isVideo)target.load()}
-  const local=A.clamp((Number(time)||0)-(clip.start||0),0,timelineDuration(clip)),wanted=(Number(clip.in)||0)+local*clipSpeed(clip);
+  const local=A.clamp((Number(time)||0)-(clip.start||0),0,timelineDuration(clip)),wanted=clipSourceTime(clip,local);
   if(isVideo){
    target.playbackRate=clipSpeed(clip);const track=project.tracks.find(t=>t.id===clip.track);
-   target.muted=!!(clip.muted||track?.muted);
+   target.muted=!!(clip.muted||track?.muted||clip.reverse);
    target.volume=A.clamp(Number(clip.volume??1),0,1)*A.clamp(Number(track?.volume??1),0,1)*A.clamp(Number(project.masterVolume??1),0,1);
-   const seek=()=>{if(target.dataset.clipId!==clip.id)return;try{target.currentTime=wanted}catch(e){}if(autoplay)target.play().catch(()=>{})};
+   const seek=()=>{if(target.dataset.clipId!==clip.id)return;try{target.currentTime=wanted}catch(e){}if(autoplay&&!clip.reverse)target.play().catch(()=>{})};
    if(needsLoad)target.onloadedmetadata=seek;else if(changed||Math.abs((target.currentTime||0)-wanted)>.35)seek();
    if(!autoplay)target.pause();
   }else v.pause();
@@ -269,11 +271,11 @@ async function playTimeline(){
    if(v&&v.tagName==='VIDEO'&&m?.type.startsWith('video/')){
     const local=pos-(c.start||0),durationOnTimeline=timelineDuration(c);
     if(local>=0&&local<durationOnTimeline&&v.readyState>=1){
-     const wanted=(Number(c.in)||0)+local*clipSpeed(c);
-     v.muted=!!(c.muted||track?.muted);
+     const wanted=clipSourceTime(c,local);
+     v.muted=!!(c.muted||track?.muted||c.reverse);
      v.volume=A.clamp(Number(c.volume??1),0,1)*A.clamp(Number(track?.volume??1),0,1)*A.clamp(Number(project.masterVolume??1),0,1)*audioEnvelope(c,local,0);
-     if(Math.abs(v.currentTime-wanted)>.22){try{v.currentTime=wanted}catch(e){}}
-     if(v.paused)v.play().catch(()=>{});
+     if(c.reverse){if(!v.paused)v.pause();if(Math.abs(v.currentTime-wanted)>.05){try{v.currentTime=wanted}catch(e){}}}
+     else{if(Math.abs(v.currentTime-wanted)>.22){try{v.currentTime=wanted}catch(e){}}if(v.paused)v.play().catch(()=>{})}
     }else if(!v.paused)v.pause();
    }
    updatePlaybackUi();
@@ -309,7 +311,7 @@ function render(){
   ?'<div class="vpanel-title">Image superposée</div><label class="vfield">Largeur<input class="vrange" id="vimageWidth" type="range" min="10" max="100" value="'+Math.round(clip.width||42)+'"></label><label class="vfield">Opacité<input class="vrange" id="vimageOpacity" type="range" min="0" max="100" value="'+Math.round(Number(clip.opacity??1)*100)+'"></label><p class="vhelp">Déplace directement l’image dans l’aperçu, au doigt ou à la souris.</p>'
   : '';
  const visualControls=visualSelected
-  ?'<div class="vpanel-title">Effets visuels</div><label class="vfield">Préréglage<select id="veffect"><option value="none" '+(!clip.effect||clip.effect==='none'?'selected':'')+'>Original</option><option value="vivid" '+(clip.effect==='vivid'?'selected':'')+'>Vif</option><option value="mono" '+(clip.effect==='mono'?'selected':'')+'>Noir et blanc</option><option value="vintage" '+(clip.effect==='vintage'?'selected':'')+'>Vintage</option><option value="soft" '+(clip.effect==='soft'?'selected':'')+'>Doux</option></select></label><label class="vfield">Luminosité<input class="vrange" id="vbrightness" type="range" min="40" max="180" value="'+Math.round(Number(clip.brightness??100))+'"></label><label class="vfield">Saturation<input class="vrange" id="vsaturation" type="range" min="0" max="200" value="'+Math.round(Number(clip.saturation??100))+'"></label><label class="vfield">Contraste<input class="vrange" id="vcontrast" type="range" min="60" max="140" value="'+Math.round(Number(clip.contrast??100))+'"></label><button class="btn soft" data-vclip-mirror>'+(clip.mirror?'Annuler le miroir':'Miroir horizontal')+'</button><div class="vpanel-title">Transitions</div><label class="vfield">Entrée<select id="vtransitionin">'+['none','fade','slide','zoom'].map(n=>'<option value="'+n+'" '+((clip.transitionIn||'fade')===n?'selected':'')+'>'+({none:'Aucune',fade:'Fondu',slide:'Glissement',zoom:'Zoom'}[n])+'</option>').join('')+'</select></label><label class="vfield">Sortie<select id="vtransitionout">'+['none','fade','slide','zoom'].map(n=>'<option value="'+n+'" '+((clip.transitionOut||'fade')===n?'selected':'')+'>'+({none:'Aucune',fade:'Fondu',slide:'Glissement',zoom:'Zoom'}[n])+'</option>').join('')+'</select></label><label class="vfield">Durée de transition (s)<input id="vtransitionduration" type="number" min="0" max="3" step=".1" value="'+Number(clip.transitionDuration??.45)+'"></label>'
+  ?'<div class="vpanel-title">Effets visuels</div><label class="vfield">Préréglage<select id="veffect"><option value="none" '+(!clip.effect||clip.effect==='none'?'selected':'')+'>Original</option><option value="vivid" '+(clip.effect==='vivid'?'selected':'')+'>Vif</option><option value="mono" '+(clip.effect==='mono'?'selected':'')+'>Noir et blanc</option><option value="vintage" '+(clip.effect==='vintage'?'selected':'')+'>Vintage</option><option value="soft" '+(clip.effect==='soft'?'selected':'')+'>Doux</option></select></label><label class="vfield">Luminosité<input class="vrange" id="vbrightness" type="range" min="40" max="180" value="'+Math.round(Number(clip.brightness??100))+'"></label><label class="vfield">Saturation<input class="vrange" id="vsaturation" type="range" min="0" max="200" value="'+Math.round(Number(clip.saturation??100))+'"></label><label class="vfield">Contraste<input class="vrange" id="vcontrast" type="range" min="60" max="140" value="'+Math.round(Number(clip.contrast??100))+'"></label><button class="btn soft" data-vclip-mirror>'+(clip.mirror?'Annuler le miroir':'Miroir horizontal')+'</button>'+(media?.type.startsWith('video/')?'<button class="btn soft" data-vreverse>'+(clip.reverse?'Lecture normale':'Lecture à l’envers')+'</button><button class="btn soft" data-vfreeze>Figer l’image</button>':'')+'<div class="vpanel-title">Transitions</div><label class="vfield">Entrée<select id="vtransitionin">'+['none','fade','slide','zoom'].map(n=>'<option value="'+n+'" '+((clip.transitionIn||'fade')===n?'selected':'')+'>'+({none:'Aucune',fade:'Fondu',slide:'Glissement',zoom:'Zoom'}[n])+'</option>').join('')+'</select></label><label class="vfield">Sortie<select id="vtransitionout">'+['none','fade','slide','zoom'].map(n=>'<option value="'+n+'" '+((clip.transitionOut||'fade')===n?'selected':'')+'>'+({none:'Aucune',fade:'Fondu',slide:'Glissement',zoom:'Zoom'}[n])+'</option>').join('')+'</select></label><label class="vfield">Durée de transition (s)<input id="vtransitionduration" type="number" min="0" max="3" step=".1" value="'+Number(clip.transitionDuration??.45)+'"></label>'
   : '';
  const animationControls=visualSelected
   ?'<div class="vpanel-title">Animation · Images clés</div><div class="vkey-actions"><button class="btn soft" data-vkey-add>＋ '+(atKeyframe?'Mettre à jour':'Ajouter une image clé')+'</button><button class="btn soft" data-vkey-prev '+(!canPrev?'disabled':'')+' aria-label="Image clé précédente">‹</button><button class="btn soft" data-vkey-next '+(!canNext?'disabled':'')+' aria-label="Image clé suivante">›</button><button class="btn soft danger" data-vkey-delete '+(!atKeyframe?'disabled':'')+' aria-label="Supprimer l’image clé actuelle">×</button></div><p class="vhelp" data-vkey-status>'+keyCount+' image(s) clé · position '+fmt(visualLocalTime(clip,project.playhead||0))+' dans le clip. Déplace la tête de lecture puis modifie les valeurs pour créer une animation.</p><label class="vfield">Position X <output id="vkeyXLabel">'+Math.round(visualState.x)+' %</output><input class="vrange" id="vkeyX" type="range" min="0" max="100" step="1" value="'+Math.round(visualState.x)+'"></label><label class="vfield">Position Y <output id="vkeyYLabel">'+Math.round(visualState.y)+' %</output><input class="vrange" id="vkeyY" type="range" min="0" max="100" step="1" value="'+Math.round(visualState.y)+'"></label><label class="vfield">Taille <output id="vkeyScaleLabel">'+Math.round(visualState.scale*100)+' %</output><input class="vrange" id="vkeyScale" type="range" min="10" max="300" step="1" value="'+Math.round(visualState.scale*100)+'"></label><label class="vfield">Opacité <output id="vkeyOpacityLabel">'+Math.round(visualState.opacity*100)+' %</output><input class="vrange" id="vkeyOpacity" type="range" min="0" max="100" step="1" value="'+Math.round(visualState.opacity*100)+'"></label><label class="vfield">Rotation <output id="vkeyRotationLabel">'+Math.round(visualState.rotation)+'°</output><input class="vrange" id="vkeyRotation" type="range" min="-180" max="180" step="1" value="'+Math.round(visualState.rotation)+'"></label>'
@@ -318,13 +320,37 @@ function render(){
   ?'<div class="vpanel-title">Réglages audio</div><button class="btn soft" data-vclip-mute>'+(clip.muted?'Activer le son':'Couper le son du clip')+'</button><label class="vfield">Volume du clip <output id="vvolumeLabel">'+Math.round(Number(clip.volume??1)*100)+' %</output><input class="vrange" id="vvolume" type="range" min="0" max="100" step="1" value="'+Math.round(Number(clip.volume??1)*100)+'"></label><label class="vfield">Fondu entrant (s)<input id="vfadein" type="number" min="0" max="'+timelineDuration(clip).toFixed(1)+'" step=".1" value="'+(Number(clip.fadeIn)||0)+'"></label><label class="vfield">Fondu sortant (s)<input id="vfadeout" type="number" min="0" max="'+timelineDuration(clip).toFixed(1)+'" step=".1" value="'+(Number(clip.fadeOut)||0)+'"></label><label class="vfield">Volume de la piste <output id="vtrackvolumeLabel">'+Math.round(Number(clipTrack?.volume??1)*100)+' %</output><input class="vrange" id="vtrackvolume" type="range" min="0" max="100" step="1" value="'+Math.round(Number(clipTrack?.volume??1)*100)+'"></label><p class="vhelp">Les fondus sont appliqués à la lecture. Les réglages sont conservés dans le projet.</p>'
   : '';
  const inspector=clip
-  ?'<div class="vpanel-title">Clip sélectionné</div><label class="vfield">Début source (s)<input id="vin" type="number" min="0" step=".1" value="'+(clip.in||0)+'"></label><label class="vfield">Fin source (s)<input id="vout" type="number" min=".1" step=".1" value="'+(clip.out??clip.duration)+'"></label><label class="vfield">Vitesse<select id="vspeed">'+[.25,.5,.75,1,1.25,1.5,2].map(n=>'<option value="'+n+'" '+((clip.speed||1)===n?'selected':'')+'>'+n+'×</option>').join('')+'</select></label>'+titleControls+imageControls+visualControls+animationControls+audioControls+'<button class="btn soft" data-vsplit>Scinder à la tête de lecture</button><button class="btn soft danger" data-vdelete>Supprimer le clip</button>'
+  ?'<div class="vpanel-title">Clip sélectionné</div><label class="vfield">Début source (s)<input id="vin" type="number" min="0" step=".1" value="'+(clip.in||0)+'"></label><label class="vfield">Fin source (s)<input id="vout" type="number" min=".1" step=".1" value="'+(clip.out??clip.duration)+'"></label><label class="vfield">Vitesse<input class="vrange" id="vspeed" type="range" min="25" max="400" step="any" value="'+Math.round(clipSpeed(clip)*100)+'"></label>'+titleControls+imageControls+visualControls+animationControls+audioControls+'<button class="btn soft" data-vsplit>Scinder à la tête de lecture</button><button class="btn soft danger" data-vdelete>Supprimer le clip</button>'
   :'<div class="vselection-hint">Sélectionne un clip dans la timeline pour régler son apparence, son découpage ou son son.</div>';
  root().innerHTML='<header class="vhead"><button class="btn soft" data-vback>← Projets</button><input class="vname" id="vname" value="'+esc(project.name)+'" aria-label="Nom du montage"><span class="vsave">Sauvegarde automatique</span><button class="btn primary" data-vexport>Exporter</button></header>'+
  '<div class="vworkspace"><section class="vpreview"><div class="vpreview-frame" id="vpreviewFrame" style="aspect-ratio:'+(project.width||1920)+' / '+(project.height||1080)+'"><video id="vplayer" playsinline hidden></video><img id="vstill" alt="Aperçu du média" hidden><div id="vplaceholder" class="vplaceholder"><span>▶</span><b>Prévisualisation</b><small>Ajoute une vidéo ou une image pour commencer</small></div><div class="vpreview-overlays" id="vpreviewOverlays"></div></div><div class="vpreview-meta"><span>'+esc(baseMedia?.name||'Aperçu du montage')+'</span><span>'+fmt(project.playhead||0)+' / '+fmt(len)+'</span></div></section>'+
  '<aside class="vinspector"><div class="vpanel-title">Médias du montage</div><label class="vimport">＋ Importer des fichiers<input id="vfiles" type="file" accept="video/*,audio/*,image/*" multiple hidden></label><input id="vimagefiles" type="file" accept="image/*" multiple hidden><p class="vhelp">Vidéos, sons, musiques et images. Les originaux sont conservés dans ta bibliothèque Atelier.</p>'+inspector+'</aside></div>'+
  '<section class="vtimeline"><div class="vt-toolbar"><b>Timeline</b><span>'+fmt(len)+' · '+project.fps+' i/s</span><label class="vformat">Format<select id="vformat">'+[['16:9',1920,1080],['9:16',1080,1920],['1:1',1080,1080],['4:5',1080,1350]].map(f=>'<option value="'+f[1]+'x'+f[2]+'" '+((project.width||1920)===f[1]&&(project.height||1080)===f[2]?'selected':'')+'>'+f[0]+'</option>').join('')+'</select></label><div class="vt-controls"><button class="btn soft sm" data-vzoom="-1" aria-label="Dézoomer">−</button><button class="btn soft sm" data-vzoom="1" aria-label="Zoomer">＋</button><button class="btn soft sm '+(snapEnabled?'on':'')+'" data-vsnap>🧲 Aimant '+(snapEnabled?'activé':'désactivé')+'</button><button class="btn soft sm" data-vtitle>＋ Titre</button><button class="btn soft sm" data-vimage>＋ Image</button><button class="btn soft sm" data-vtrack="video">＋ Vidéo</button><button class="btn soft sm" data-vtrack="audio">＋ Audio</button><button class="btn soft sm" data-vadd>＋ Média</button></div></div><div class="vt-scroll"><div class="vt-ruler" data-vruler style="width:'+width+'px">'+ruler+'</div>'+tracks+'<div class="vplayline" style="left:'+(project.playhead*scale)+'px"></div></div><div class="vt-footer"><button class="btn soft" data-vplay>'+(playing?'Ⅱ Pause':'▶ Lecture')+'</button><button class="btn soft" data-vstop>■ Stop</button><label class="vmaster">Volume général <input class="vrange" id="vmaster" type="range" min="0" max="100" step="1" value="'+Math.round(Number(project.masterVolume??1)*100)+'"></label><span>Déplace les clips · tire les bords pour rogner · touche la règle pour placer la tête de lecture</span></div></section>';
  previewBaseId='';renderPreviewOverlays();setBasePreview(base,project.playhead||0,playing);
+}
+/* figer l'image : capture la frame sous la tête de lecture et la pose 2 s par-dessus la vidéo */
+async function freezeFrame(){
+ if(!project)return;
+ const pos=Number(project.playhead)||0,c=baseClipAt(pos),m=c&&mediaFor(c.mid);
+ if(!c||!m?.type.startsWith('video/')){A.toast('Place la tête de lecture sur une vidéo pour figer l’image',3500);return}
+ if(playing)pauseTimeline();
+ A.toast('Capture de l’image…',0);
+ try{
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+  const ready=new Promise((res,rej)=>{v.onloadeddata=res;v.onerror=()=>rej(new Error('vidéo illisible'))});
+  v.src=await blobUrl(m);await ready;
+  v.currentTime=clipSourceTime(c,pos-(c.start||0));
+  await new Promise(res=>{v.onseeked=res});
+  const W=Number(project.width)||1920,H=Number(project.height)||1080,vw=v.videoWidth||W,vh=v.videoHeight||H,k=Math.min(W/vw,H/vh);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  g.fillStyle='#000';g.fillRect(0,0,W,H);g.drawImage(v,(W-vw*k)/2,(H-vh*k)/2,vw*k,vh*k);
+  const blob=await new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error('capture impossible')),'image/png'));
+  const before=project.clips.length;
+  await importFiles([new File([blob],'image-figee.png',{type:'image/png'})],true);
+  const still=project.clips.slice(before).find(x=>x.type==='image');
+  if(still){still.width=100;still.out=2;still.duration=2;save();render();A.toast('Image figée ajoutée (2 s) au-dessus de la vidéo')}
+  else A.toast('Figer l’image : réessaie dans un instant');
+ }catch(e){console.error(e);A.toast('Figer l’image impossible : '+(e.message||'erreur'),5000)}
 }
 async function importFiles(files, imageOnly=false){
  if(!project||busy)return;busy=true;A.toast('Import des médias…',0);
@@ -352,6 +378,8 @@ root().addEventListener('click',async e=>{
  if(b.dataset.vopen){open(b.dataset.vopen);return}
  if(b.dataset.vclip){if(playing)pauseTimeline();activeClip=b.dataset.vclip;const c=selected();project.playhead=c.start||0;render();return}
  if(b.dataset.vtrackMute){if(playing)pauseTimeline();const t=project.tracks.find(x=>x.id===b.dataset.vtrackMute);if(t){t.muted=!t.muted;save();render()}return}
+ if(b.hasAttribute('data-vreverse')){const c=selected();if(c){c.reverse=!c.reverse;if(playing)pauseTimeline();save();render()}return}
+ if(b.hasAttribute('data-vfreeze')){freezeFrame();return}
  if(b.hasAttribute('data-vclip-mirror')){const c=selected();if(c){c.mirror=!c.mirror;save();render()}return}
  if(b.hasAttribute('data-vclip-mute')){if(playing)pauseTimeline();const c=selected();if(c){c.muted=!c.muted;save();render()}return}
  if(b.hasAttribute('data-vadd')){$('#vfiles').click();return}
@@ -384,7 +412,7 @@ root().addEventListener('change',e=>{
  const c=selected();if(!c)return;
  if(e.target.id==='vin')c.in=A.clamp(Number(e.target.value)||0,0,(c.out??c.duration)-.1);
  if(e.target.id==='vout')c.out=A.clamp(Number(e.target.value)||0,(c.in||0)+.1,c.duration||999999);
- if(e.target.id==='vspeed')c.speed=clipSpeed({...c,speed:Number(e.target.value)||1});
+ if(e.target.id==='vspeed')c.speed=clipSpeed({...c,speed:(Number(e.target.value)||100)/100});
  if(e.target.id==='vtitleText'&&c.type==='title')c.title.text=e.target.value;
  if(e.target.id==='vtitleSize'&&c.type==='title')c.title.fontSize=A.clamp(Number(e.target.value)||58,14,140);
  if(e.target.id==='vtitleColor'&&c.type==='title')c.title.color=e.target.value;

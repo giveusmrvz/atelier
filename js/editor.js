@@ -1628,6 +1628,7 @@
   function slSet(sl, x, live) {
     const r = sl.getBoundingClientRect(), min = +sl.dataset.min, max = +sl.dataset.max, st = +sl.dataset.step;
     let v = min + clamp((x - r.left) / r.width, 0, 1) * (max - min); v = Math.round(v / st) * st; v = +v.toFixed(4);
+    { const span = max - min; for (const p of [min, (min + max) / 2, max]) if (Math.abs(v - p) <= span * .02) { v = p; break } }
     const k = sl.dataset.sk; if (+sl.dataset.v === v && !live) return; sl.dataset.v = v; slPaint(sl);
     setProp(k, v); const out = $('#inspIn').querySelector(`[data-out="${k}"]`); if (out) out.textContent = fmtN(v) + (out.dataset.unit || ''); draw();
   }

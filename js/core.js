@@ -261,7 +261,9 @@ window.A = window.A || {};
                 if (error) throw error;
               } else if (q.op === 'blob') {
                 const b = await IDB.get('blobs', q.path);
-                if (b) {
+                // Un fichier vide ne peut jamais être envoyé : on le signale sans bloquer le reste de la file
+                if (!b || !b.blob || !b.blob.size) console.warn('sync: média vide ou absent ignoré', q.path);
+                else {
                   const { error } = await A.sb.storage.from(A.cfg.bucket).upload(q.path, b.blob, { upsert: true, contentType: b.type || 'image/jpeg' });
                   if (error) throw error;
                 }

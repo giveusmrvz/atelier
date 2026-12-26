@@ -506,3 +506,17 @@
     draw();
   };
 })(window.A);
+
+/* potards : glisser en douceur, avec des crans d'arrêt (min, milieu, max et valeur neutre) */
+(() => {
+  const NEUTRAL = { vbrightness: 100, vsaturation: 100, vcontrast: 100, vimageOpacity: 100, vkeyScale: 100, vkeyOpacity: 100, vkeyRotation: 0, vvolume: 100, vtrackvolume: 100, vmaster: 100, vspeed: 100 };
+  document.addEventListener('pointerdown', e => { if (e.target.matches?.('input[type=range]')) e.target.step = 'any' }, true);
+  document.addEventListener('input', e => {
+    const el = e.target; if (!el.matches?.('input[type=range]')) return;
+    const min = +el.min, max = +el.max, span = max - min, v = +el.value, pts = [min, (min + max) / 2, max];
+    if (NEUTRAL[el.id] != null) pts.push(NEUTRAL[el.id]);
+    const hit = pts.find(p => Math.abs(p - v) <= span * .025);
+    if (hit != null && hit !== v) { el.value = hit; A.buzz?.() }
+  }, true);
+})();
+

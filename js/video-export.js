@@ -6,7 +6,8 @@ let modal=null, runState=null, resultUrl=null, exportedFile=null, sourceObjectUr
 const $=sel=>modal?.querySelector(sel);
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,Number(v)||0));
 const durationOf=c=>Math.max(.1,(Number(c.out??c.duration)||.1)-(Number(c.in)||0));
-const speedOf=c=>clamp(c.speed||1,.25,2);
+const speedOf=c=>clamp(c.speed||1,.25,4);
+const srcTimeOf=(c,local)=>{const sp=speedOf(c),inP=Number(c.in)||0,outP=Number(c.out??c.duration)||inP+.1;return c.reverse?clamp(outP-local*sp,inP,outP):inP+local*sp};
 const timelineDuration=c=>durationOf(c)/speedOf(c);
 const totalOf=p=>(p.clips||[]).reduce((n,c)=>Math.max(n,(Number(c.start)||0)+timelineDuration(c)),0);
 const trackOf=(p,id)=>(p.tracks||[]).find(t=>t.id===id);
@@ -288,19 +289,19 @@ async function runExport(args,settings,audioEnvironment){
    if(base){
     const entry=videoByClip.get(base.id);
     if(entry){
-     const el=entry.element,local=time-(Number(base.start)||0),wanted=(Number(base.in)||0)+local*speedOf(base),track=trackOf(project,base.track);
+     const el=entry.element,local=time-(Number(base.start)||0),wanted=srcTimeOf(base,local),track=trackOf(project,base.track);
      if(currentVideoId!==base.id){
       videoEntries.forEach(x=>{if(x.clip.id!==base.id)x.element.pause()});
       currentVideoId=base.id;el.preload='auto';if(el.readyState<2)el.load();el.playbackRate=speedOf(base);el.muted=false;
       try{el.currentTime=wanted}catch(e){}
-      el.play().catch(e=>{error=new Error('Impossible de lire une vidéo pendant l’export : '+(e.message||''));try{if(recorder.state!=='inactive')recorder.stop()}catch(_){}});
+      if(!base.reverse)el.play().catch(e=>{error=new Error('Impossible de lire une vidéo pendant l’export : '+(e.message||''));try{if(recorder.state!=='inactive')recorder.stop()}catch(_){}});
      }else{
       el.playbackRate=speedOf(base);
-      if(Math.abs((el.currentTime||0)-wanted)>.4){try{el.currentTime=wanted}catch(e){}}
-      if(el.paused)el.play().catch(()=>{});
+      if(base.reverse){if(!el.paused)el.pause();if(Math.abs((el.currentTime||0)-wanted)>.03){try{el.currentTime=wanted}catch(e){}}}
+      else{if(Math.abs((el.currentTime||0)-wanted)>.4){try{el.currentTime=wanted}catch(e){}}if(el.paused)el.play().catch(()=>{})}
      }
      if(entry.audioGain){
-      const muted=!!(base.muted||track?.muted);
+      const muted=!!(base.muted||track?.muted||base.reverse);
       const volume=muted?0:clamp(base.volume??1,0,1)*clamp(track?.volume??1,0,1)*clamp(project.masterVolume??1,0,1);
       const fade=audioEnvelope(base,time);
       entry.audioGain.gain.setTargetAtTime(volume*fade,ctx.currentTime,.025);
