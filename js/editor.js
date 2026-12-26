@@ -1089,10 +1089,33 @@
   }
   /* grouper, aligner et répartir plusieurs éléments */
   function groupSel() { const list = selSet(); if (list.length < 2) return; const g = list.every(m => m.g && m.g === list[0].g) ? null : uid(); list.forEach(m => { if (g) m.g = g; else delete m.g }); A.toast(g ? 'Groupé' : 'Dégroupé'); commit(); refreshAll() }
-  function alignSel(how) {
-    const list = selSet(), b = selBox(list);
-    list.forEach(m => { const a = aabb(m); let dx = 0, dy = 0; if (how === 'l') dx = b.l - a.l; if (how === 'c') dx = (b.l + b.r) / 2 - (a.l + a.r) / 2; if (how === 'r') dx = b.r - a.r; if (how === 't') dy = b.t - a.t; if (how === 'm') dy = (b.t + b.b) / 2 - (a.t + a.b) / 2; if (how === 'b') dy = b.b - a.b; m.x += dx; m.y += dy });
-    commit(); draw();
+  /* décalage nécessaire pour aligner la boîte a sur la boîte b */
+  function alignDelta(how, a, b) {
+    let dx = 0, dy = 0;
+    if (how === 'l') dx = b.l - a.l; if (how === 'c') dx = (b.l + b.r) / 2 - (a.l + a.r) / 2; if (how === 'r') dx = b.r - a.r;
+    if (how === 't') dy = b.t - a.t; if (how === 'm') dy = (b.t + b.b) / 2 - (a.t + a.b) / 2; if (how === 'b') dy = b.b - a.b;
+    return { dx, dy };
+  }
+  /* vrai si l'alignement fait se chevaucher deux éléments qui ne se touchaient pas avant */
+  function alignOverlaps(list, boxes, how, b) {
+    const moved = boxes.map(a => { const { dx, dy } = alignDelta(how, a, b); return { l: a.l + dx, r: a.r + dx, t: a.t + dy, b: a.b + dy } });
+    const hit = (p, q) => p.l < q.r - 1 && q.l < p.r - 1 && p.t < q.b - 1 && q.t < p.b - 1;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (!hit(boxes[i], boxes[j]) && hit(moved[i], moved[j])) return true;
+    return false;
+  }
+  /* aligne la sélection ; demande confirmation si cela superposerait des éléments */
+  function alignSel(how, force) {
+    const list = selSet(), b = selBox(list), boxes = list.map(aabb);
+    if (!force && alignOverlaps(list, boxes, how, b)) { alignWarn(how); return false }
+    list.forEach((m, i) => { const { dx, dy } = alignDelta(how, boxes[i], b); m.x += dx; m.y += dy });
+    commit(); draw(); return true;
+  }
+  function alignWarn(how) {
+    A.toast('Ça superposerait ces éléments. Aligner quand même ?', 6000);
+    const toast = $('#toast'); if (!toast) return;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'toast-undo'; button.textContent = 'Aligner quand même';
+    button.onclick = () => { toast.hidden = true; if (alignSel(how, true)) alignmentUndoToast() };
+    toast.append(button);
   }
   function distribute(axis) {
     const list = selSet(); if (list.length < 3) { A.toast('Sélectionne au moins 3 éléments'); return }
@@ -1540,7 +1563,7 @@
   insp.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.aln != null) { alignPreview = null; alignObj(b.dataset.aln); alignmentUndoToast(); return }
-    if (b.dataset.maln != null) { alignPreview = null; alignSel(b.dataset.maln); alignmentUndoToast(); return }
+    if (b.dataset.maln != null) { restoreAlignPreview(); if (alignSel(b.dataset.maln)) alignmentUndoToast(); return }
     restoreAlignPreview();
     const o = selObj(), d = E.doc;
     if (b.dataset.sw) { setProp(b.dataset.sw, b.dataset.c); commit(); renderInsp(); draw(); return }
