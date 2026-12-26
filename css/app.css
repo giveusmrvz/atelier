@@ -968,3 +968,50 @@ input[type=range]:focus-visible{outline:2px solid var(--acc);outline-offset:4px;
 .vstickers{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:6px 0 12px}
 .vsticker{border:0;border-radius:12px;background:var(--soft);min-height:42px;font-size:22px;cursor:pointer;transition:transform .15s var(--spring)}
 .vsticker:active{transform:scale(.9)}
+
+/* Atelier vidéo — mise en page studio (2.51.0) : aperçu plein écran, inspecteur à onglets, timeline fixe */
+.vtab{flex:1 0 auto;min-height:34px;padding:0 7px;border:0;border-radius:10px;background:transparent;color:var(--mute);font:600 12px var(--sans);white-space:nowrap;cursor:pointer;transition:background .2s,color .2s}
+.vtab.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.28)}
+.vtab:disabled{opacity:.4;cursor:default}
+.vtabs{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;flex:none;padding:3px;background:var(--panel2);border-radius:13px}
+.vtabs::-webkit-scrollbar{display:none}
+.vpane{display:flex;flex-direction:column;gap:12px;min-width:0}
+.vpane[hidden]{display:none}
+.vbar{display:none}
+.vpreview-stage{flex:1 1 0;min-height:0;width:100%;container-type:size;display:flex;align-items:center;justify-content:center}
+.vpreview-frame{width:min(100cqw,calc(100cqh * var(--ar,1.7778)));aspect-ratio:var(--ar,1.7778);max-width:none;max-height:none}
+.vpreview-meta{width:100%;flex:none}
+@media(min-width:761px){
+ #videoWorkspace{display:flex;flex-direction:column;height:calc(100dvh - var(--vchrome,166px));min-height:560px;margin-top:0}
+ #home:has(#videoWorkspace){padding-bottom:16px}
+ .vhead{flex:none}
+ .vworkspace{flex:1 1 0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:minmax(0,1fr);gap:14px}
+ .vpreview{min-height:0;min-width:0;padding:12px 12px 10px;overflow:hidden}
+ .vinspector{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px;gap:12px;scrollbar-width:thin}
+ .vinspector .vtabs{position:sticky;top:-14px;z-index:2;margin:-14px -14px 0;padding:10px 14px;border-radius:0;background:var(--panel)}
+ .vinspector .vtabs .vtab.on{background:var(--panel2)}
+ #videoWorkspace .vtimeline{flex:0 0 clamp(230px,30vh,300px);height:auto;margin-top:0;display:flex;flex-direction:column;min-height:0}
+ .vt-scroll{flex:1 1 0;min-height:0;max-height:none}
+}
+@media(min-width:761px) and (max-width:1100px){
+ .vworkspace{grid-template-columns:minmax(0,1fr) 310px}
+}
+@media(max-width:760px){
+ :root{--vbar-h:68px}
+ #videoWorkspace{padding-bottom:calc(var(--vbar-h) + 24px + var(--safe-b))}
+ .vpreview{padding:7px}
+ .vpreview-stage{flex:none;height:min(34vh,300px)}
+ .vpreview-frame{width:min(100cqw,calc(100cqh * var(--ar,1.7778)));border-radius:10px}
+ .vinspector{position:fixed;left:8px;right:8px;width:auto;bottom:calc(8px + var(--safe-b));z-index:30;max-height:min(70vh,580px);padding:0 14px 18px;border-radius:24px;background:var(--panel);border:1px solid var(--line);box-shadow:0 -14px 44px rgba(0,0,0,.5);overflow-y:auto;overscroll-behavior:contain;transform:translateY(calc(100% - var(--vbar-h)));transition:transform .45s cubic-bezier(.2,.9,.25,1.04);display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+ .vinspector.open{transform:none}
+ .vbar{display:flex;flex-direction:column;position:sticky;top:0;z-index:4;margin:0 -14px;padding:0 14px;background:var(--panel);border-radius:24px 24px 0 0}
+ .vbar-handle{width:100%;height:18px;border:0;background:transparent;display:grid;place-items:center;padding:0;cursor:pointer}
+ .vbar-handle i{width:40px;height:5px;border-radius:5px;background:var(--line2)}
+ .vbar-row{display:flex;align-items:center;gap:8px;min-height:46px}
+ .vbar-name{flex:1;min-width:0;border:0;background:transparent;color:var(--ink);font:600 14px var(--sans);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0;cursor:pointer}
+ .vbar-btn{width:44px;height:44px;flex:none;border:0;border-radius:14px;background:var(--soft);color:var(--ink);font-size:18px;display:grid;place-items:center;cursor:pointer}
+ .vbar-btn.danger{color:#ff8a80}
+ .vinspector .vtabs{position:sticky;top:calc(var(--vbar-h) - 14px);z-index:3;margin:0 -14px;padding:8px 14px;border-radius:0;background:var(--panel)}
+ .vinspector .vtab{min-height:38px;font-size:13px;padding:0 12px}
+ .vinspector .vtabs .vtab.on{background:var(--panel2)}
+}
