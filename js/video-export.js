@@ -47,6 +47,29 @@ function makeRecorder(stream,bitrate){
  catch(e){throw new Error('Aucun format vidéo compatible n’est disponible sur ce navigateur. '+(e.message||''))}
 }
 function formatLabel(mime){return mime&&mime.includes('mp4')?'MP4':'WebM'}
+/* animations d'entrée et de sortie des textes (durée 0,6 s) */
+const TITLE_ANIM_DUR=.6;
+function easeOutBack(p){const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(p-1,3)+c1*Math.pow(p-1,2)}
+function titleAnimOf(c,local,length){
+ const a=c.title?.anim||{},inK=a.in||'none',outK=a.out||'none',dur=Math.min(TITLE_ANIM_DUR,length/2);
+ let dy=0,sc=1,op=1,reveal=1;
+ if(inK!=='none'&&local<dur){
+  const p=Math.min(1,Math.max(0,local/dur)),e=1-Math.pow(1-p,3);
+  if(inK==='fondu')op*=p;
+  if(inK==='monter'){dy+=(1-e)*15;op*=e}
+  if(inK==='zoom'){sc*=Math.max(.001,easeOutBack(p));op*=e}
+  if(inK==='rebond'){dy+=(easeOutBack(p)-1)*20;op*=Math.min(1,e*2)}
+  if(inK==='lettres')reveal=e;
+ }
+ const remaining=length-local;
+ if(outK!=='none'&&remaining<dur){
+  const q=Math.min(1,Math.max(0,1-remaining/dur)),e=q*q*q;
+  if(outK==='fondu')op*=1-q;
+  if(outK==='monter'){dy-=e*15;op*=1-e}
+  if(outK==='zoom'){sc*=1-.5*e;op*=1-e}
+ }
+ return {dy,sc,op,reveal};
+}
 function visualEnvelope(c,time){
  const length=timelineDuration(c),local=clamp(time-(Number(c.start)||0),0,length);
  const d=clamp(c.transitionDuration??.45,0,Math.min(3,length));
@@ -153,11 +176,13 @@ function createCanvasRenderer(project,width,height,images,videos){
   overlayClips.forEach(c=>{
    const local=time-(Number(c.start)||0);if(local<0||local>=timelineDuration(c))return;
    const motion=visualEnvelope(c,time),state=animatedVisual(c,time),asset=mediaForId(c.mid);
-   ctx.save();ctx.globalAlpha=motion.alpha*state.opacity;ctx.filter=filterFor(c);
+   const ta=c.type==='title'?titleAnimOf(c,local,timelineDuration(c)):{dy:0,sc:1,op:1,reveal:1};
+   ctx.save();ctx.globalAlpha=motion.alpha*state.opacity*ta.op;ctx.filter=filterFor(c);
    const x=width*state.x/100,y=height*state.y/100;
-   ctx.translate(x+motion.x*width,y);ctx.rotate(state.rotation*Math.PI/180);ctx.scale(motion.scale*state.scale,motion.scale*state.scale);ctx.translate(-x,-y);
+   ctx.translate(x+motion.x*width,y+ta.dy/100*height);ctx.rotate(state.rotation*Math.PI/180);ctx.scale(motion.scale*state.scale*ta.sc,motion.scale*state.scale*ta.sc);ctx.translate(-x,-y);
    if(c.type==='title'){
-    const animated={...c,x:state.x,y:state.y,title:{...(c.title||{}),x:state.x,y:state.y}};
+    const full=String((c.title||{}).text||'Ton titre'),shown=ta.reveal<1?full.slice(0,Math.round(full.length*ta.reveal)):full;
+    const animated={...c,x:state.x,y:state.y,title:{...(c.title||{}),x:state.x,y:state.y,text:shown}};
     drawTitle(ctx,animated,width,height,projectScale);
    }else if(asset&&asset.complete!==false){
     const targetW=width*clamp(c.width||42,10,100)/100;

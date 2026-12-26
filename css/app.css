@@ -963,3 +963,8 @@ input[type=range]:active::-webkit-slider-thumb{transform:scale(1.15)}
 input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--soft2)}
 input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.4)}
 input[type=range]:focus-visible{outline:2px solid var(--acc);outline-offset:4px;border-radius:12px}
+
+/* autocollants du studio vidéo */
+.vstickers{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:6px 0 12px}
+.vsticker{border:0;border-radius:12px;background:var(--soft);min-height:42px;font-size:22px;cursor:pointer;transition:transform .15s var(--spring)}
+.vsticker:active{transform:scale(.9)}

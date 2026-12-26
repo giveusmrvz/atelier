@@ -23,6 +23,29 @@ async function blobUrl(m){if(urls.has(m.id))return urls.get(m.id);const b=await 
 function selected(){return project?.clips.find(c=>c.id===activeClip)||null}
 function clipDuration(c){return Math.max(.1,(c.out??c.duration)-(c.in||0))}
 function clipSpeed(c){return A.clamp(Number(c.speed)||1,.25,4)}
+/* animations d'entrée et de sortie des textes (durée 0,6 s) */
+const TITLE_ANIM_DUR=.6;
+function easeOutBack(p){const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(p-1,3)+c1*Math.pow(p-1,2)}
+function titleAnimOf(c,local,length){
+ const a=c.title?.anim||{},inK=a.in||'none',outK=a.out||'none',dur=Math.min(TITLE_ANIM_DUR,length/2);
+ let dy=0,sc=1,op=1,reveal=1;
+ if(inK!=='none'&&local<dur){
+  const p=Math.min(1,Math.max(0,local/dur)),e=1-Math.pow(1-p,3);
+  if(inK==='fondu')op*=p;
+  if(inK==='monter'){dy+=(1-e)*15;op*=e}
+  if(inK==='zoom'){sc*=Math.max(.001,easeOutBack(p));op*=e}
+  if(inK==='rebond'){dy+=(easeOutBack(p)-1)*20;op*=Math.min(1,e*2)}
+  if(inK==='lettres')reveal=e;
+ }
+ const remaining=length-local;
+ if(outK!=='none'&&remaining<dur){
+  const q=Math.min(1,Math.max(0,1-remaining/dur)),e=q*q*q;
+  if(outK==='fondu')op*=1-q;
+  if(outK==='monter'){dy-=e*15;op*=1-e}
+  if(outK==='zoom'){sc*=1-.5*e;op*=1-e}
+ }
+ return {dy,sc,op,reveal};
+}
 /* position dans la source : avance normalement, ou recule (lecture à l'envers) */
 function clipSourceTime(c,local){const sp=clipSpeed(c),inP=Number(c.in)||0,outP=Number(c.out??c.duration)||inP+.1;return c.reverse?A.clamp(outP-local*sp,inP,outP):inP+local*sp}
 function timelineDuration(c){return clipDuration(c)/clipSpeed(c)}
@@ -70,6 +93,14 @@ function ensureTrack(type){
  let track=project.tracks.find(t=>t.type===type);
  if(!track){const n=project.tracks.filter(t=>t.type===type).length+1;const name=type==='overlay'?'Visuels '+n:type==='audio'?'Audio '+n:'Vidéo '+n;track={id:uid(),type,name,muted:false,volume:1};project.tracks.push(track)}
  return track;
+}
+/* autocollants : emojis posés comme titres, sans fond, qui gardent la même mise en forme à l'aperçu et à l'export */
+const STICKERS=['😀','😍','🔥','✨','❤️','⭐','👍','🎉','📍','💯','🌟','🌈'];
+const stickerPanel=()=>'<div class="vpanel-title">Autocollants</div><div class="vstickers">'+STICKERS.map(s=>'<button type="button" class="vsticker" data-vsticker="'+s+'" aria-label="Ajouter '+s+'">'+s+'</button>').join('')+'</div>';
+function addSticker(emoji){
+ if(!project)return;
+ const track=ensureTrack('overlay'),clip={id:uid(),mid:null,type:'title',track:track.id,start:Math.max(0,Number(project.playhead)||0),in:0,out:3,duration:3,speed:1,opacity:1,transitionIn:'zoom',transitionOut:'fade',transitionDuration:.35,effect:'none',brightness:100,saturation:100,title:{text:emoji,fontSize:150,color:'#ffffff',backgroundEnabled:false,align:'center',bold:true,x:50,y:40,width:40}};
+ project.clips.push(clip);activeClip=clip.id;save();render();A.toast('Autocollant ajouté');
 }
 function addTitle(){
  if(!project)return;
@@ -156,12 +187,13 @@ function refreshKeyframeControls(){
 }
 function visualMotion(c,time){
  const length=timelineDuration(c),local=A.clamp(time-(c.start||0),0,length),d=A.clamp(Number(c.transitionDuration??.45),0,Math.min(3,length)),state=visualAt(c,time);
+ const ta=c.type==='title'?titleAnimOf(c,local,length):{dy:0,sc:1,op:1,reveal:1};
  let opacity=1,slideX=0,transitionScale=1;
  const apply=(kind,p,enter)=>{if(kind==='fade')opacity*=p;if(kind==='slide')slideX+=(enter?1:-1)*(1-p)*22;if(kind==='zoom')transitionScale*=enter?.88+.12*p:1+.12*(1-p)};
  if(d>0&&c.transitionIn&&c.transitionIn!=='none'&&local<d)apply(c.transitionIn,local/d,true);
  const remaining=length-local;
  if(d>0&&c.transitionOut&&c.transitionOut!=='none'&&remaining<d)apply(c.transitionOut,remaining/d,false);
- return {...state,opacity:A.clamp(state.opacity*opacity,0,1),slideX,scale:state.scale*transitionScale};
+ return {...state,opacity:A.clamp(state.opacity*opacity*ta.op,0,1),slideX,dy:ta.dy,reveal:ta.reveal,scale:state.scale*transitionScale*ta.sc};
 }
 function overlayStyle(c){
  const x=A.clamp(Number(c.x??c.title?.x??50),0,100),y=A.clamp(Number(c.y??c.title?.y??50),0,100);
@@ -190,7 +222,8 @@ function updatePreviewMotion(time){
   const c=project.clips.find(x=>x.id===el.dataset.overlayClip);if(!c)return;
   const local=time-(c.start||0),active=local>=0&&local<timelineDuration(c),motion=visualMotion(c,time);
   el.hidden=!active;el.style.opacity=active?motion.opacity:0;
-  el.style.left=motion.x+'%';el.style.top=motion.y+'%';
+  el.style.left=motion.x+'%';el.style.top=(motion.y+(motion.dy||0))+'%';
+  if(c.type==='title'){const full=String(c.title?.text||'Ton titre'),shown=motion.reveal<1?full.slice(0,Math.round(full.length*motion.reveal)):full;if(el.textContent!==shown)el.textContent=shown}
   el.style.width=(c.type==='title'?A.clamp(Number(c.title?.width)||82,15,100):A.clamp(Number(c.width)||42,10,100))+'%';
   el.style.transform='translate(calc(-50% + '+motion.slideX+'%), -50%) scale('+motion.scale+') rotate('+motion.rotation+'deg)';
   el.style.pointerEvents=playing?'none':'auto';
@@ -304,8 +337,10 @@ function render(){
   }).join('');
   return '<div class="vtrack '+t.type+'"><div class="vtrack-label"><b>'+esc(t.name)+'</b><small>'+t.type.toUpperCase()+'</small>'+(t.type==='audio'?'<button class="vtrack-mute" data-vtrack-mute="'+t.id+'">'+(t.muted?'Son coupé':'Son actif')+'</button>':'')+'<button class="vtrack-remove" data-vtrack-remove="'+t.id+'" title="Supprimer cette piste" aria-label="Supprimer '+esc(t.name)+'">×</button></div><div class="vtrack-lane" data-track="'+t.id+'" style="width:'+width+'px">'+clips+'</div></div>';
  }).join('');
- const titleControls=clip?.type==='title'
-  ?'<div class="vpanel-title">Texte du titre</div><label class="vfield">Contenu<textarea id="vtitleText" rows="3">'+esc(clip.title?.text||'Ton titre')+'</textarea></label><label class="vfield">Taille du texte<input class="vrange" id="vtitleSize" type="range" min="18" max="120" value="'+Number(clip.title?.fontSize||58)+'"></label><label class="vfield">Couleur<input id="vtitleColor" type="color" value="'+(clip.title?.color||'#ffffff')+'"></label><label class="vfield">Alignement<select id="vtitleAlign"><option value="left" '+(clip.title?.align==='left'?'selected':'')+'>Gauche</option><option value="center" '+(!clip.title?.align||clip.title?.align==='center'?'selected':'')+'>Centré</option><option value="right" '+(clip.title?.align==='right'?'selected':'')+'>Droite</option></select></label><label class="vcheck"><input id="vtitleBg" type="checkbox" '+(clip.title?.backgroundEnabled?'checked':'')+'> Fond derrière le texte</label><label class="vfield">Couleur du fond<input id="vtitleBackground" type="color" value="'+(clip.title?.background||'#171512')+'"></label>'
+ const TANIM_IN=[['none','Aucune'],['fondu','Fondu'],['monter','Monter'],['zoom','Zoom'],['rebond','Rebond'],['lettres','Machine à écrire']],TANIM_OUT=[['none','Aucune'],['fondu','Fondu'],['monter','Monter'],['zoom','Zoom']];
+const animOpts=(list,cur)=>list.map(([k,l])=>'<option value="'+k+'" '+(cur===k?'selected':'')+'>'+l+'</option>').join('');
+const titleControls=clip?.type==='title'
+  ?'<div class="vpanel-title">Texte du titre</div><label class="vfield">Contenu<textarea id="vtitleText" rows="3">'+esc(clip.title?.text||'Ton titre')+'</textarea></label><label class="vfield">Taille du texte<input class="vrange" id="vtitleSize" type="range" min="18" max="120" value="'+Number(clip.title?.fontSize||58)+'"></label><label class="vfield">Couleur<input id="vtitleColor" type="color" value="'+(clip.title?.color||'#ffffff')+'"></label><label class="vfield">Alignement<select id="vtitleAlign"><option value="left" '+(clip.title?.align==='left'?'selected':'')+'>Gauche</option><option value="center" '+(!clip.title?.align||clip.title?.align==='center'?'selected':'')+'>Centré</option><option value="right" '+(clip.title?.align==='right'?'selected':'')+'>Droite</option></select></label><label class="vfield">Animation d’entrée<select id="vtitleAnimIn">'+animOpts(TANIM_IN,clip.title?.anim?.in||'none')+'</select></label><label class="vfield">Animation de sortie<select id="vtitleAnimOut">'+animOpts(TANIM_OUT,clip.title?.anim?.out||'none')+'</select></label><label class="vcheck"><input id="vtitleBg" type="checkbox" '+(clip.title?.backgroundEnabled?'checked':'')+'> Fond derrière le texte</label><label class="vfield">Couleur du fond<input id="vtitleBackground" type="color" value="'+(clip.title?.background||'#171512')+'"></label>'
   : '';
  const imageControls=clip?.type==='image'
   ?'<div class="vpanel-title">Image superposée</div><label class="vfield">Largeur<input class="vrange" id="vimageWidth" type="range" min="10" max="100" value="'+Math.round(clip.width||42)+'"></label><label class="vfield">Opacité<input class="vrange" id="vimageOpacity" type="range" min="0" max="100" value="'+Math.round(Number(clip.opacity??1)*100)+'"></label><p class="vhelp">Déplace directement l’image dans l’aperçu, au doigt ou à la souris.</p>'
@@ -324,7 +359,7 @@ function render(){
   :'<div class="vselection-hint">Sélectionne un clip dans la timeline pour régler son apparence, son découpage ou son son.</div>';
  root().innerHTML='<header class="vhead"><button class="btn soft" data-vback>← Projets</button><input class="vname" id="vname" value="'+esc(project.name)+'" aria-label="Nom du montage"><span class="vsave">Sauvegarde automatique</span><button class="btn primary" data-vexport>Exporter</button></header>'+
  '<div class="vworkspace"><section class="vpreview"><div class="vpreview-frame" id="vpreviewFrame" style="aspect-ratio:'+(project.width||1920)+' / '+(project.height||1080)+'"><video id="vplayer" playsinline hidden></video><img id="vstill" alt="Aperçu du média" hidden><div id="vplaceholder" class="vplaceholder"><span>▶</span><b>Prévisualisation</b><small>Ajoute une vidéo ou une image pour commencer</small></div><div class="vpreview-overlays" id="vpreviewOverlays"></div></div><div class="vpreview-meta"><span>'+esc(baseMedia?.name||'Aperçu du montage')+'</span><span>'+fmt(project.playhead||0)+' / '+fmt(len)+'</span></div></section>'+
- '<aside class="vinspector"><div class="vpanel-title">Médias du montage</div><label class="vimport">＋ Importer des fichiers<input id="vfiles" type="file" accept="video/*,audio/*,image/*" multiple hidden></label><input id="vimagefiles" type="file" accept="image/*" multiple hidden><p class="vhelp">Vidéos, sons, musiques et images. Les originaux sont conservés dans ta bibliothèque Atelier.</p>'+inspector+'</aside></div>'+
+ '<aside class="vinspector"><div class="vpanel-title">Médias du montage</div><label class="vimport">＋ Importer des fichiers<input id="vfiles" type="file" accept="video/*,audio/*,image/*" multiple hidden></label><input id="vimagefiles" type="file" accept="image/*" multiple hidden>'+stickerPanel()+'<p class="vhelp">Vidéos, sons, musiques et images. Les originaux sont conservés dans ta bibliothèque Atelier.</p>'+inspector+'</aside></div>'+
  '<section class="vtimeline"><div class="vt-toolbar"><b>Timeline</b><span>'+fmt(len)+' · '+project.fps+' i/s</span><label class="vformat">Format<select id="vformat">'+[['16:9',1920,1080],['9:16',1080,1920],['1:1',1080,1080],['4:5',1080,1350]].map(f=>'<option value="'+f[1]+'x'+f[2]+'" '+((project.width||1920)===f[1]&&(project.height||1080)===f[2]?'selected':'')+'>'+f[0]+'</option>').join('')+'</select></label><div class="vt-controls"><button class="btn soft sm" data-vzoom="-1" aria-label="Dézoomer">−</button><button class="btn soft sm" data-vzoom="1" aria-label="Zoomer">＋</button><button class="btn soft sm '+(snapEnabled?'on':'')+'" data-vsnap>🧲 Aimant '+(snapEnabled?'activé':'désactivé')+'</button><button class="btn soft sm" data-vtitle>＋ Titre</button><button class="btn soft sm" data-vimage>＋ Image</button><button class="btn soft sm" data-vtrack="video">＋ Vidéo</button><button class="btn soft sm" data-vtrack="audio">＋ Audio</button><button class="btn soft sm" data-vadd>＋ Média</button></div></div><div class="vt-scroll"><div class="vt-ruler" data-vruler style="width:'+width+'px">'+ruler+'</div>'+tracks+'<div class="vplayline" style="left:'+(project.playhead*scale)+'px"></div></div><div class="vt-footer"><button class="btn soft" data-vplay>'+(playing?'Ⅱ Pause':'▶ Lecture')+'</button><button class="btn soft" data-vstop>■ Stop</button><label class="vmaster">Volume général <input class="vrange" id="vmaster" type="range" min="0" max="100" step="1" value="'+Math.round(Number(project.masterVolume??1)*100)+'"></label><span>Déplace les clips · tire les bords pour rogner · touche la règle pour placer la tête de lecture</span></div></section>';
  previewBaseId='';renderPreviewOverlays();setBasePreview(base,project.playhead||0,playing);
 }
@@ -384,6 +419,7 @@ root().addEventListener('click',async e=>{
  if(b.hasAttribute('data-vclip-mute')){if(playing)pauseTimeline();const c=selected();if(c){c.muted=!c.muted;save();render()}return}
  if(b.hasAttribute('data-vadd')){$('#vfiles').click();return}
  if(b.hasAttribute('data-vimage')){$('#vimagefiles').click();return}
+ if(b.dataset.vsticker){addSticker(b.dataset.vsticker);return}
  if(b.hasAttribute('data-vtitle')){addTitle();return}
  if(b.hasAttribute('data-vkey-add')){const c=selected();if(c){addKeyframe(c);save();render()}return}
  if(b.hasAttribute('data-vkey-prev')){const c=selected();if(c)navigateKeyframe(c,-1);return}
@@ -417,6 +453,8 @@ root().addEventListener('change',e=>{
  if(e.target.id==='vtitleSize'&&c.type==='title')c.title.fontSize=A.clamp(Number(e.target.value)||58,14,140);
  if(e.target.id==='vtitleColor'&&c.type==='title')c.title.color=e.target.value;
  if(e.target.id==='vtitleAlign'&&c.type==='title')c.title.align=e.target.value;
+ if(e.target.id==='vtitleAnimIn'&&c.type==='title')c.title.anim={...(c.title.anim||{}),in:e.target.value};
+ if(e.target.id==='vtitleAnimOut'&&c.type==='title')c.title.anim={...(c.title.anim||{}),out:e.target.value};
  if(e.target.id==='vtitleBg'&&c.type==='title')c.title.backgroundEnabled=e.target.checked;
  if(e.target.id==='vtitleBackground'&&c.type==='title')c.title.background=e.target.value;
  if(e.target.id==='vimageWidth'&&c.type==='image')c.width=A.clamp(Number(e.target.value)||42,10,100);
