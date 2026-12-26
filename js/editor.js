@@ -1247,10 +1247,55 @@
     try {
       BGR = BGR || await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
       const src = await Store.getBlob(m.path);
-      const out = await BGR.removeBackground(src, { model: 'isnet_quint8', output: { format: 'image/png' }, progress: (k, cur, tot) => { if (tot) A.toast(`Détourage… ${Math.round(cur / tot * 100)} %`, 0) } });
+      const out = await BGR.removeBackground(src, { model: 'isnet_fp16', output: { format: 'image/png' }, progress: (k, cur, tot) => { if (tot) A.toast(`Détourage… ${Math.round(cur / tot * 100)} %`, 0) } });
       const ids = await A.importFiles([new File([out], (m.name || 'photo').replace(/\.\w+$/, '') + '-detoure.png', { type: 'image/png' })]);
-      if (ids[0]) { o.mid = ids[0]; o.bw = 0; commit(); refreshAll(); A.toast('Fond retiré') }
+      if (ids[0]) { o.orig = o.orig || m.id; o.mid = ids[0]; o.bw = 0; commit(); refreshAll(); A.toast('Fond retiré') }
     } catch (e) { console.warn(e); A.toast('Le détourage n’a pas pu se faire sur cet appareil.') }
+  }
+
+  /* retouche du détourage : effacer ou restaurer des zones au pinceau */
+  function openRetouch(o) {
+    const cut = A.prevImg(o.mid), orig = o.orig && A.prevImg(o.orig);
+    if (!cut || !orig) { A.toast('Refais le détourage pour pouvoir le retoucher'); return }
+    const sh = A.modal(`<h2>Retoucher le détourage</h2>
+      <div class="rtwrap"><canvas id="rtC"></canvas></div>
+      <div class="rtbar"><div class="rtmode"><button class="on" data-mode="erase">Effacer</button><button data-mode="restore">Restaurer</button></div>
+      <label class="rtsz"><span>Pinceau</span><input type="range" min="4" max="160" value="40" id="rtSz"></label></div>
+      <div class="row"><button class="btn" data-rt="undo">Annuler</button><button class="btn" data-rt="reset">Tout rétablir</button><button class="btn primary" data-rt="ok">Valider</button></div>`, true);
+    const cv = sh.querySelector('#rtC'), x = cv.getContext('2d');
+    const W = cut.naturalWidth || cut.width, H = cut.naturalHeight || cut.height;
+    cv.width = W; cv.height = H; x.drawImage(cut, 0, 0, W, H);
+    const initial = x.getImageData(0, 0, W, H), hist = [];
+    let mode = 'erase', drawing = false, last = null;
+    const pos = e => { const r = cv.getBoundingClientRect(), k = W / r.width; return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * H / r.height, k } };
+    const stamp = (p, r) => {
+      x.save(); x.beginPath(); x.arc(p.x, p.y, r, 0, Math.PI * 2);
+      if (mode === 'erase') { x.globalCompositeOperation = 'destination-out'; x.fill() }
+      else { x.clip(); x.drawImage(orig, 0, 0, W, H) }
+      x.restore();
+    };
+    const paint = p => {
+      const r = +sh.querySelector('#rtSz').value * p.k / 2;
+      if (!last) stamp(p, r);
+      else { const d = Math.hypot(p.x - last.x, p.y - last.y), n = Math.max(1, Math.ceil(d / Math.max(1, r / 3))); for (let i = 1; i <= n; i++) stamp({ x: last.x + (p.x - last.x) * i / n, y: last.y + (p.y - last.y) * i / n }, r) }
+      last = p;
+    };
+    const end = () => { drawing = false; last = null };
+    cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); hist.push(x.getImageData(0, 0, W, H)); if (hist.length > 12) hist.shift(); drawing = true; paint(pos(e)) });
+    cv.addEventListener('pointermove', e => { if (drawing) paint(pos(e)) });
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    sh.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.mode) { mode = b.dataset.mode; sh.querySelectorAll('[data-mode]').forEach(q => q.classList.toggle('on', q === b)); return }
+      if (b.dataset.rt === 'undo') { const prev = hist.pop(); if (prev) x.putImageData(prev, 0, 0); return }
+      if (b.dataset.rt === 'reset') { hist.push(x.getImageData(0, 0, W, H)); x.putImageData(initial, 0, 0); return }
+      if (b.dataset.rt === 'ok') cv.toBlob(async blob => {
+        if (!blob) { A.toast('Validation impossible sur cet appareil'); return }
+        const name = (A.mediaById(o.mid)?.name || 'photo').replace(/\.\w+$/, '') + '-retouche.png';
+        const ids = await A.importFiles([new File([blob], name, { type: 'image/png' })]);
+        if (ids[0]) { o.mid = ids[0]; commit(); refreshAll(); A.closeModal(); A.toast('Détourage retouché') }
+      }, 'image/png');
+    });
   }
 
   /* ---------- couleurs tirées d'une photo ---------- */
@@ -1408,7 +1453,7 @@
         ${o.mid ? `${tog('Duotone', 'duoOn', !!adj.duo)}${adj.duo ? `<div class="r2">${['Ombres', 'Lumières'].map((l, i) => `<label class="sec"><span class="lab">${l}</span><input type="color" class="cpick" data-duo="${i}" value="${esc(adj.duo[i])}"></label>`).join('')}</div>` : ''}` : ''}
         <hr><div class="sec"><span class="lab">Forme du cadre</span><div class="masks">${[['rect', 'rect'], ['circle', 'ellipse'], ['arch', 'arch'], ['blob1', 'blob1'], ['blob2', 'blob2'], ['star', 'star'], ['heart', 'heart'], ['flower', 'flower'], ['hex', 'hex'], ['burst', 'burst']].map(([m, ic]) => `<button data-mask="${m}" class="${(o.mask || 'rect') === m ? 'on' : ''}" aria-label="${m}"><img alt="" src="${(ICONS = ICONS || Object.fromEntries(A.SHAPES.map(([k]) => [k, shapeIcon(k)])))[ic]}"></button>`).join('')}</div></div>
         ${!o.mask || o.mask === 'rect' ? rangeF('Arrondi des coins', 'rad', 0, 50, 1, o.rad || 0, '%') : ''}
-        ${o.mid ? `<hr><div class="chips"><button class="chip" data-a="cutout"><svg class="i sm"><use href="#i-wand"/></svg>Détourer</button><button class="chip" data-a="palette">Couleurs de la photo</button></div><div id="palOut"></div>
+        ${o.mid ? `<hr><div class="chips"><button class="chip" data-a="cutout"><svg class="i sm"><use href="#i-wand"/></svg>Détourer</button>${o.orig ? '<button class="chip" data-a="retouch">Retoucher le détourage</button>' : ''}<button class="chip" data-a="palette">Couleurs de la photo</button></div><div id="palOut"></div>
         ${rangeF('Flou', 'blur', 0, 40, 1, o.blur || 0)}${rangeF('Fondu', 'fade', 0, 100, 1, o.fade || 0, '%')}
         ${o.fade ? `<div class="chips">${[['b', 'Vers le bas'], ['t', 'Vers le haut'], ['l', 'Vers la gauche'], ['r', 'Vers la droite'], ['c', 'Bords']].map(([k, l]) => `<button class="chip ${(o.fdir || 'b') === k ? 'on' : ''}" data-fdir="${k}">${l}</button>`).join('')}</div>` : ''}` : ''}
         ${rangeF('Bordure', 'bw', 0, 80, 1, o.bw || 0, ' px')}${o.bw > 0 ? colorF('Couleur de la bordure', 'bc', o.bc || '#FFFFFF') : ''}
@@ -1522,6 +1567,7 @@
     if (a === 'flipx' || a === 'flipy') { const k = a === 'flipx' ? 'fx' : 'fy'; selSet().forEach(m => m[k] = !m[k]); commit(); draw() }
     if (a === 'multi') { E.multi = true; E.ms = E.sel ? [E.sel] : []; if (A.isMobile()) { E.msheet = false }  refreshAll() }
     if (a === 'cutout') cutout(o);
+    if (a === 'retouch') openRetouch(o);
     if (a === 'palette') showPalette(o);
     if (a === 'savestyle') saveStyle();
     if (a === 'edittext') focusText();

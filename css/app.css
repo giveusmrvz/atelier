@@ -944,3 +944,13 @@ svg.i.sm{width:16px;height:16px}
 @media(min-width:761px){
  .vinspector .vkey-actions{position:sticky;bottom:0;padding:4px 0;background:var(--panel)}
 }
+
+/* retouche du détourage */
+.rtwrap{display:grid;place-items:center;padding:12px;border-radius:18px;background:repeating-conic-gradient(#2a2a33 0 25%,#1c1c24 0 50%) 0 0/20px 20px}
+.rtwrap canvas{display:block;width:auto;height:auto;max-width:100%;max-height:56vh;touch-action:none;cursor:crosshair}
+.rtbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
+.rtsz{display:flex;align-items:center;gap:10px;font-size:14px;flex:1;min-width:180px}
+.rtsz input{flex:1}
+.rtmode{display:inline-flex;background:var(--soft);border-radius:999px;padding:3px}
+.rtmode button{border:0;background:transparent;border-radius:999px;min-height:34px;padding:0 14px;color:inherit;font:inherit;font-size:14px}
+.rtmode button.on{background:#A68BFF;color:#0c0a14}
